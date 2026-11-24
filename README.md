@@ -15,7 +15,7 @@
 
 ## Status
 
-The macOS app shows live CPU, memory, disk, and GPU usage side by side around the notch, and
+The macOS app shows live CPU, memory, swap, disk, and GPU usage side by side around the notch, and
 keeps a clipboard history of text and images that works like Flycut. Press **Cmd+Shift+V** to
 open the preview in the middle of the screen, keep **Cmd+Shift** held, and tap **V** to walk to older entries.
 Release the modifiers to paste the selection. The arrows, **J / K**, **Home / End**,

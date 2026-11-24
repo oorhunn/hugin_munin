@@ -29,7 +29,8 @@ struct hm_sampler {
           while (!stop.stop_requested()) {
             hm_sample out{};
             out.cpu_percent = out.memory_percent = out.disk_percent =
-                out.gpu_percent = std::numeric_limits<double>::quiet_NaN();
+                out.gpu_percent = out.swap_percent =
+                    std::numeric_limits<double>::quiet_NaN();
             std::string snapshot;
             try {
               hm::ensure_coordinator();
@@ -47,11 +48,14 @@ struct hm_sampler {
               out.memory_percent = percent("memory_percent");
               out.disk_percent = percent("disk_percent");
               out.gpu_percent = percent("gpu_percent");
+              out.swap_percent = percent("swap_percent");
               out.core_count = s.value("core_count", size_t{0});
               out.gpu_core_count = s.value("gpu_core_count", size_t{0});
               out.memory_used = s.value("memory_used", uint64_t{0});
               out.memory_total = s.value("memory_total", uint64_t{0});
               out.disk_free = s.value("disk_free", uint64_t{0});
+              out.swap_used = s.value("swap_used", uint64_t{0});
+              out.swap_total = s.value("swap_total", uint64_t{0});
             } catch (const std::exception &) {
               snapshot =
                   R"({"error":"Resource service unavailable","jobs":[]})";

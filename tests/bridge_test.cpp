@@ -385,6 +385,11 @@ int main()
           "Memory percent");
   require(sample.disk_percent > 0 && sample.disk_percent <= 100,
           "Disk percent");
+  require(sample.swap_used <= sample.swap_total, "Swap sizes");
+  // Unknown when an older service without swap fields is already running.
+  require(std::isnan(sample.swap_percent) ||
+              (sample.swap_percent >= 0 && sample.swap_percent <= 100),
+          "Swap is unknown or a percentage");
   std::this_thread::sleep_for(std::chrono::milliseconds(1200));
   require(received.calls == calls, "No callback after stop");
 

@@ -460,6 +460,10 @@ private struct NotchPanel: View {
             Stat(title: "Memory", percent: system.memoryPercent,
                  detail: system.memoryTotal == 0 ? "–"
                      : "\(Format.bytes(system.memoryUsed)) of \(Format.bytes(system.memoryTotal))")
+            Stat(title: "Swap", percent: system.swapPercent,
+                 detail: system.swapPercent == nil ? "–"
+                     : system.swapTotal == 0 ? "None in use"
+                     : "\(Format.bytes(system.swapUsed)) of \(Format.bytes(system.swapTotal))")
             Stat(title: "Disk", percent: system.diskPercent,
                  detail: system.diskPercent == nil ? "–" : "\(Format.bytes(system.diskFree)) free")
             Stat(title: "GPU", percent: system.gpuPercent,

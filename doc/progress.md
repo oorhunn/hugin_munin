@@ -2,6 +2,22 @@
 
 What has been accomplished, newest first.
 
+## 2026-11-24
+
+- Added swap usage to the notch. The coordinator snapshot now carries `swap_used`, `swap_total`,
+  and `swap_percent` (0% when macOS has no swap file), the bridge passes them to Swift, the
+  expanded System slide shows a Swap meter with used of total, and Swap is a new metric
+  selectable beside the collapsed notch in Settings. Saved metric choices are not migrated, so
+  existing installs must turn Swap on in Settings. `coordinator_test` covers the new fields, and
+  `bridge_test` checks the live sample. An older `hm-service` from another checkout first failed
+  `bridge_test` because it sends no swap fields, so the check also accepts an unknown value.
+  After stopping that service, all 12 CTest suites passed against the new one, and the live
+  snapshot reported 7.4 GB of 8 GB swap (86%), matching `sysctl vm.swapusage`. The app stayed
+  running for the 10-second smoke test, and Swift lint and C++ formatting passed. On 2026-11-25
+  the owner asked for these checks to run outside the resource coordinator, which was holding
+  them back at critical CPU pressure from unrelated work. Not verified: how the notch looks with
+  five metrics.
+
 ## 2026-11-22
 
 - Prepared the external-drive tracking change for a pull request on top of current `main`,

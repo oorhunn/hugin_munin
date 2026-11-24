@@ -71,6 +71,28 @@ void self_builds(hm::Coordinator::Clock::time_point t)
   blocked = c.call("request_lease", req, t + 3s);
   require(blocked["state"] == "queued", "The CPU limit still holds own builds");
 }
+// Swap is reported as sizes and a percentage, and as 0% before macOS creates
+// any swap file.
+void swap_snapshot(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  hm::Sample s;
+  s.memory = hm::Memory{.total = 16ULL << 30U,
+                        .used = 8ULL << 30U,
+                        .swap_used = 1ULL << 30U,
+                        .swap_total = 4ULL << 30U};
+  s.memory_fresh = true;
+  c.observe(s, t);
+  auto system = c.snapshot(t)["system"];
+  require(system["swap_used"] == 1ULL << 30U &&
+              system["swap_total"] == 4ULL << 30U,
+          "Swap sizes reported");
+  require(system["swap_percent"] == 25.0, "Swap percent reported");
+  s.memory->swap_used = s.memory->swap_total = 0;
+  c.observe(s, t);
+  require(c.snapshot(t)["system"]["swap_percent"] == 0.0,
+          "No swap file means no swap in use");
+}
 } // namespace
 int main()
 {
@@ -159,5 +181,6 @@ int main()
   require(c.snapshot(t + 109s)["capacity"]["pressure"] == "critical",
           "Recovery hysteresis");
   self_builds(t);
+  swap_snapshot(t);
   return 0;
 }

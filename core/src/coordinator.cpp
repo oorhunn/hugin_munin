@@ -225,6 +225,12 @@ Json Coordinator::snapshot(Clock::time_point now)
     system["memory_total"] = sample_.memory->total;
     system["memory_percent"] =
         used_percent(sample_.memory->used, sample_.memory->total).value_or(0);
+    // macOS grows swap on demand, so a zero total means no swap is in use.
+    system["swap_used"] = sample_.memory->swap_used;
+    system["swap_total"] = sample_.memory->swap_total;
+    system["swap_percent"] =
+        used_percent(sample_.memory->swap_used, sample_.memory->swap_total)
+            .value_or(0);
   }
   if (sample_.disk) {
     system["disk_free"] = sample_.disk->total - sample_.disk->used;

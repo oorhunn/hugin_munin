@@ -27,9 +27,12 @@ struct SystemState: Sendable {
     var memoryPercent: Double?
     var diskPercent: Double?
     var gpuPercent: Double?
+    var swapPercent: Double?
     var memoryUsed: UInt64 = 0
     var memoryTotal: UInt64 = 0
     var diskFree: UInt64 = 0
+    var swapUsed: UInt64 = 0
+    var swapTotal: UInt64 = 0
     var jobs: [RegisteredJob] = []
     var pressure = "Connecting"
     var admissionsPaused = false
@@ -52,9 +55,12 @@ struct SystemState: Sendable {
         memoryPercent = Self.known(sample.memory_percent)
         diskPercent = Self.known(sample.disk_percent)
         gpuPercent = Self.known(sample.gpu_percent)
+        swapPercent = Self.known(sample.swap_percent)
         memoryUsed = sample.memory_used
         memoryTotal = sample.memory_total
         diskFree = sample.disk_free
+        swapUsed = sample.swap_used
+        swapTotal = sample.swap_total
         coreCount = sample.core_count
         gpuCoreCount = sample.gpu_core_count
     }

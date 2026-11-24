@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A metric the notch can show. The declaration order is the order on screen.
 enum Metric: String, CaseIterable, Identifiable {
-    case cpu, memory, disk, gpu
+    case cpu, memory, swap, disk, gpu
 
     var id: Self { self }
 
@@ -14,6 +14,7 @@ enum Metric: String, CaseIterable, Identifiable {
         switch self {
         case .cpu: "CPU"
         case .memory: "Memory"
+        case .swap: "Swap"
         case .disk: "Disk"
         case .gpu: "GPU"
         }
@@ -23,6 +24,7 @@ enum Metric: String, CaseIterable, Identifiable {
         switch self {
         case .cpu: "cpu"
         case .memory: "memorychip"
+        case .swap: "arrow.left.arrow.right"
         case .disk: "internaldrive"
         case .gpu: "display"
         }
@@ -32,6 +34,7 @@ enum Metric: String, CaseIterable, Identifiable {
         switch self {
         case .cpu: state.cpuPercent
         case .memory: state.memoryPercent
+        case .swap: state.swapPercent
         case .disk: state.diskPercent
         case .gpu: state.gpuPercent
         }

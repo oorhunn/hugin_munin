@@ -22,8 +22,8 @@ const char *hm_file_shelf_path(const hm_file_shelf *shelf, size_t index);
 
 // Percentages are NaN and sizes are zero until the value is known.
 typedef struct {
-  double cpu_percent, memory_percent, disk_percent, gpu_percent;
-  uint64_t memory_used, memory_total, disk_free;
+  double cpu_percent, memory_percent, disk_percent, gpu_percent, swap_percent;
+  uint64_t memory_used, memory_total, disk_free, swap_used, swap_total;
   size_t core_count, gpu_core_count;
   // UTF-8 snapshot of registered jobs and capacity, valid only for the callback
   // duration.
