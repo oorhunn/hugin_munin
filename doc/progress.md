@@ -18,6 +18,12 @@ What has been accomplished, newest first.
   them back at critical CPU pressure from unrelated work. Not verified: how the notch looks with
   five metrics.
 
+- Added a drive icon beside the collapsed physical notch during disk scans and live progress
+  on either expanded tab for internal and external drives. The Disk slide shows the internal
+  disk's last scan time or scan error. The app built, all 12 CTest suites passed, the app stayed
+  running for the 10-second smoke test, and Swift lint and formatting passed. Interactive
+  notch layout and progress during a real scan remain unverified.
+
 ## 2026-11-22
 
 - Prepared the external-drive tracking change for a pull request on top of current `main`,
@@ -50,6 +56,17 @@ What has been accomplished, newest first.
 - Added a proposed external-drive disk tracking plan covering stable volume identity, separate
   histories and capacity, disconnect/reconnect handling, legacy history, UI changes, and validation.
   Planning only; no runtime code changed and no build or tests were run.
+
+- Added `HM_CODESIGN_IDENTITY` for persistent certificate signing of local app builds and their
+  bundled helpers, signature verification, and relinking when the identity changes. Documented
+  one-time local certificate and Files and Folders setup. This Mac currently has no valid signing
+  identity; certificate-backed signing and permission persistence remain unverified. Ad hoc
+  signing remains the default for CI and builds without a certificate. Verified CMake generation
+  with ad hoc signing and a certificate name containing spaces, all four signing commands,
+  signature verification, and the identity relink dependency. No full build was run.
+- Confirmed the reported prompt concerns Files and Folders. Traced launch to the in-process
+  disk scanner, which scans the home folder by default. Corrected the setup guide to describe
+  folder grants separately from Accessibility; persistence still needs a signed desktop run.
 
 - Merged current `main` into the issue-cleanup branch, preserving Swift behavior tests and the
   coordinator's self-build exemption. Resolved documentation conflicts while retaining both
@@ -120,6 +137,21 @@ What has been accomplished, newest first.
     with the code restored.
   - Real focus, Carbon hot keys, Accessibility, paste delivery, full screen, drag and drop, and the
     notch still need the manual checklists.
+
+- Removed three clean worktrees whose commits were already merged into `main`
+  (`feature/file_shelf`, `feature/copy_paste_buffer`, and `worktree-sanitizer-lint-objcxx`),
+  reclaiming approximately 83 MB. Pruned six registrations for missing worktree directories.
+  Preserved all branches and the `hugin_munin-swift_tests` worktree with uncommitted changes.
+
+## 2026-11-10
+
+- Preserved local changes in the named stash `Saved before switching to main 2026-11-09`,
+  switched to `main`, and fast-forwarded to `origin/main` (`09b0607`). The nested
+  `.claude/worktrees/sanitizer-lint-objcxx/` checkout was left in place.
+- The coordinator initially queued the build for constrained memory. At the user's explicit
+  instruction to proceed, cancelled that request and built main with two build jobs.
+  All 11 tests passed. Launched `build/HuginMunin.app` and confirmed its process remained
+  running after 10 seconds; interactive UI behavior was not checked.
 
 ## 2026-11-09
 

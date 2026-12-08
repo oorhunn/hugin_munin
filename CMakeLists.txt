@@ -73,15 +73,31 @@ target_link_libraries(HuginMunin PRIVATE hm_bridge)
 # framework's re-exported interface; the duplicate is harmless and the warning is noise.
 target_link_options(HuginMunin PRIVATE "SHELL:-Xlinker -no_warn_duplicate_libraries")
 add_dependencies(HuginMunin hm-service hm-mcp hm-run)
+# Reuse a certificate-backed identity to keep macOS privacy grants across rebuilds.
+# Ad hoc signing remains available for CI and builds without a local certificate.
+set(HM_CODESIGN_IDENTITY "-" CACHE STRING "Code signing certificate name or SHA-1 hash (- for ad hoc)")
+if(HM_CODESIGN_IDENTITY STREQUAL "")
+  message(FATAL_ERROR "HM_CODESIGN_IDENTITY must be a certificate name/hash or - for ad hoc signing")
+endif()
+if(HM_CODESIGN_IDENTITY STREQUAL "-")
+  message(STATUS "Ad hoc signing: macOS privacy permissions may need granting again after rebuilds. See doc/development.md.")
+endif()
+# Changing the cached identity must also re-sign an otherwise up-to-date executable.
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/hm-signing-identity.txt"
+  CONTENT "@HM_CODESIGN_IDENTITY@\n" @ONLY)
+set_property(TARGET HuginMunin APPEND PROPERTY LINK_DEPENDS
+  "${CMAKE_CURRENT_BINARY_DIR}/hm-signing-identity.txt")
 # swiftc writes dependency files next to the executable, named by build type, and codesign rejects
 # stray files in a bundle.
 add_custom_command(TARGET HuginMunin POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E rm -f $<TARGET_FILE:HuginMunin>.d $<TARGET_FILE:HuginMunin>.emit-module.d
   COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:hm-service> $<TARGET_FILE:hm-mcp> $<TARGET_FILE:hm-run> $<TARGET_FILE_DIR:HuginMunin>
-  COMMAND codesign --force --sign - $<TARGET_FILE_DIR:HuginMunin>/hm-run
-  COMMAND codesign --force --sign - $<TARGET_FILE_DIR:HuginMunin>/hm-service
-  COMMAND codesign --force --sign - $<TARGET_FILE_DIR:HuginMunin>/hm-mcp
-  COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:HuginMunin>
+  COMMAND codesign --force --sign "${HM_CODESIGN_IDENTITY}" $<TARGET_FILE_DIR:HuginMunin>/hm-run
+  COMMAND codesign --force --sign "${HM_CODESIGN_IDENTITY}" $<TARGET_FILE_DIR:HuginMunin>/hm-service
+  COMMAND codesign --force --sign "${HM_CODESIGN_IDENTITY}" $<TARGET_FILE_DIR:HuginMunin>/hm-mcp
+  COMMAND codesign --force --sign "${HM_CODESIGN_IDENTITY}" $<TARGET_BUNDLE_DIR:HuginMunin>
+  COMMAND codesign --verify --strict $<TARGET_BUNDLE_DIR:HuginMunin>
+  VERBATIM
 )
 
 include(CTest)

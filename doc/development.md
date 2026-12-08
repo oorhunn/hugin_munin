@@ -20,6 +20,50 @@ open build/HuginMunin.app
 
 To quit the app, hover over the notch and click **Quit**.
 
+## Keep Files and Folders permissions across local builds
+
+macOS stores the grant against the app's signed identity. The default ad hoc signature uses
+its binary hash, which changes on rebuild. For daily use, sign every build with the same
+certificate and keep launching the app from the same location. No app setting can replace
+macOS's permission grant.
+
+The disk tracker starts at launch and scans the home folder by default, so macOS can ask for
+access to protected locations such as Documents, Desktop, and Downloads. These are separate
+Files and Folders grants, not the Accessibility grant used by automatic paste. The app stores
+scan root paths between launches; macOS stores the privacy grants.
+
+1. In Keychain Access, use Certificate Assistant → Create a Certificate. Create a **Self Signed
+   Root**, certificate type **Code Signing**, named `HuginMunin Local Development`. Keep this
+   certificate and its private key for future builds; recreating it changes the identity.
+   This is for local development, not distribution or notarization.
+2. Confirm it appears in `security find-identity -v -p codesigning`. If it is not valid, inspect
+   its trust settings in Keychain Access and trust it for code signing on this Mac.
+3. Quit the app, then configure and build with that identity (the SHA-1 hash from the command
+   above can also be used):
+
+   ```sh
+   cmake -S . -B build -G Ninja -DHM_CODESIGN_IDENTITY="HuginMunin Local Development"
+   cmake --build build
+   codesign --verify --strict build/HuginMunin.app
+   codesign -d -r- build/HuginMunin.app
+   open build/HuginMunin.app
+   ```
+
+4. Allow the requested folders on the first signed launch. Check System Settings → Privacy &
+   Security → Files and Folders → Hugin & Munin to review each folder grant. macOS may ask
+   separately for different protected locations. Accessibility is a separate grant needed only
+   for automatic paste.
+5. Quit and reopen without rebuilding, then rebuild and reopen, checking that the same folders
+   scan without another prompt. The designated requirement
+   printed by `codesign -d -r-` should stay the same across changed builds. This persistence
+   check requires a desktop session and a local certificate.
+
+CMake caches the identity for subsequent builds and re-signs when the configured identity
+changes. An unavailable certificate fails signing rather than silently using ad hoc signing.
+CI and unsigned local builds can explicitly select `-DHM_CODESIGN_IDENTITY=-`; switching back
+can require granting permission again. Revoking permission, resetting macOS privacy settings,
+or changing the signing identity can also require a new grant.
+
 ## Tests
 
 | Test | Needs a live system | Covers |
