@@ -47,3 +47,33 @@ struct Meter: View {
         .frame(height: 6)
     }
 }
+
+/// Notch button: a muted tinted fill with a soft border, so it stands out on the black notch
+/// panel without glowing.
+struct NotchButtonStyle: ButtonStyle {
+    var tint: Color = .notchSlate
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.medium))
+            .foregroundStyle(.white.opacity(0.85))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(tint.opacity(configuration.isPressed ? 0.3 : 0.15),
+                        in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.6), lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+extension Color {
+    /// Desaturated blue-gray for ordinary notch buttons.
+    static let notchSlate = Color(red: 0.55, green: 0.62, blue: 0.72)
+    /// Dusty red for destructive notch buttons.
+    static let notchClay = Color(red: 0.72, green: 0.45, blue: 0.43)
+}
+
+extension ButtonStyle where Self == NotchButtonStyle {
+    static var notch: NotchButtonStyle { NotchButtonStyle() }
+    static func notch(_ tint: Color) -> NotchButtonStyle { NotchButtonStyle(tint: tint) }
+}
