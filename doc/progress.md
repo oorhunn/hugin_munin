@@ -2,6 +2,17 @@
 
 What has been accomplished, newest first.
 
+## 2026-12-09
+
+- Made the notch buttons more visible (issue #26). A shared `NotchButtonStyle` in
+  `ui/macos/Style.swift` gives each button a tinted fill and a 1-point border in the same color.
+  The colors are muted after a first try with the accent color looked too bright: footer
+  actions use a desaturated slate blue, and Quit and the file shelf's remove button use a dusty
+  red, with a low-opacity fill and a softened border.
+  The app built, all 12 CTest suites passed, the app stayed running for the 10-second smoke
+  test, and SwiftFormat lint passed. The look on a real notch, in light and dark appearance,
+  is unverified.
+
 ## 2026-11-24
 
 - Added a drive icon beside the collapsed physical notch during disk scans and live progress
