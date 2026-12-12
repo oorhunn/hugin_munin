@@ -446,9 +446,9 @@ private struct NotchPanel: View {
                 pagePicker
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
+                    .buttonStyle(.notch(.notchClay))
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
+            .buttonStyle(.notch)
         }
         .padding(.top, NotchGeometry.slideTop)
     }

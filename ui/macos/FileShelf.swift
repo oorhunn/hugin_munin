@@ -109,9 +109,9 @@ struct FileShelfView: View {
                                           completed: { shelf.remove(url) })
                                 .frame(width: 145, height: 54)
                             Button { shelf.remove(url) } label: {
-                                Image(systemName: "xmark.circle.fill")
+                                Image(systemName: "xmark")
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.notch(.notchClay))
                             .help("Remove from shelf (keeps the original)")
                         }
                         .padding(6)
