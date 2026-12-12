@@ -24,7 +24,8 @@ To reproduce a failure, run the same commands from [Development](development.md)
 - **The notch.** Runners have no notch, so the launch check exercises the fallback for screens
   without one. Notch behavior still needs a run on a real MacBook.
 - **The UI.** The launch check only proves that the app stays running.
-- **A real GPU.** A runner may report no GPU, which `collectors_test` accepts.
+- **A real GPU or fans.** A runner may report no GPU and no fans, which `collectors_test` accepts.
+  Fan readings need a Mac with fans.
 - **macOS 14.** The app targets macOS 14, but GitHub retired its macOS 14 runners on
   2026-11-02. CI runs the macOS 26 Release build on macOS 15, the oldest hosted runner, which
   catches back-deployment failures in newer APIs and the Swift runtime but is not a macOS 14

@@ -486,6 +486,11 @@ private struct NotchPanel: View {
                  detail: system.diskPercent == nil ? "–" : "\(Format.bytes(system.diskFree)) free")
             Stat(title: "GPU", percent: system.gpuPercent,
                  detail: system.gpuCoreCount == 0 ? "–" : "\(system.gpuCoreCount) cores")
+            // Macs without fans, such as the MacBook Air, have nothing to show.
+            if system.fanCount > 0 {
+                Stat(title: "Fan", percent: system.fanPercent,
+                     detail: system.fanCount == 1 ? "1 fan" : "\(system.fanCount) fans")
+            }
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }

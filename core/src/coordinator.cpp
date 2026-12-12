@@ -219,7 +219,10 @@ Json Coordinator::snapshot(Clock::time_point now)
       {"gpu_percent",
        sample_.gpu_percent ? Json(*sample_.gpu_percent) : Json(nullptr)},
       {"core_count", sample_.core_count},
-      {"gpu_core_count", sample_.gpu_core_count.value_or(0)}};
+      {"gpu_core_count", sample_.gpu_core_count.value_or(0)},
+      {"fan_percent",
+       sample_.fan_percent ? Json(*sample_.fan_percent) : Json(nullptr)},
+      {"fan_count", sample_.fan_count}};
   if (sample_.memory) {
     system["memory_used"] = sample_.memory->used;
     system["memory_total"] = sample_.memory->total;

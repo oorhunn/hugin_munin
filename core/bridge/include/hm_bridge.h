@@ -23,8 +23,11 @@ const char *hm_file_shelf_path(const hm_file_shelf *shelf, size_t index);
 // Percentages are NaN and sizes are zero until the value is known.
 typedef struct {
   double cpu_percent, memory_percent, disk_percent, gpu_percent;
+  // The busiest fan's place between its minimum and maximum speed.
+  double fan_percent;
   uint64_t memory_used, memory_total, disk_free;
   size_t core_count, gpu_core_count;
+  size_t fan_count; // zero on Macs without fans
   // UTF-8 snapshot of registered jobs and capacity, valid only for the callback
   // duration.
   const char *coordination_json;

@@ -6,7 +6,7 @@ import SwiftUI
 
 /// A metric the notch can show. The declaration order is the order on screen.
 enum Metric: String, CaseIterable, Identifiable {
-    case cpu, memory, disk, gpu
+    case cpu, memory, disk, gpu, fan
 
     var id: Self { self }
 
@@ -16,6 +16,7 @@ enum Metric: String, CaseIterable, Identifiable {
         case .memory: "Memory"
         case .disk: "Disk"
         case .gpu: "GPU"
+        case .fan: "Fan"
         }
     }
 
@@ -25,6 +26,7 @@ enum Metric: String, CaseIterable, Identifiable {
         case .memory: "memorychip"
         case .disk: "internaldrive"
         case .gpu: "display"
+        case .fan: "fan"
         }
     }
 
@@ -34,6 +36,7 @@ enum Metric: String, CaseIterable, Identifiable {
         case .memory: state.memoryPercent
         case .disk: state.diskPercent
         case .gpu: state.gpuPercent
+        case .fan: state.fanPercent
         }
     }
 }
@@ -58,6 +61,10 @@ final class Settings {
             onIntervalChange?(interval)
         }
     }
+
+    /// Shown beside the notch until the user chooses. Fan is left out, because many Macs have none
+    /// and it would widen both wings.
+    static let defaultWingMetrics: Set<Metric> = [.cpu, .memory, .disk, .gpu]
 
     /// The metrics beside the collapsed notch.
     var wingMetrics: Set<Metric> {
@@ -110,7 +117,7 @@ final class Settings {
         let saved = defaults.double(forKey: "interval")
         interval = Self.intervals.contains(saved) ? saved : 1
         wingMetrics = defaults.stringArray(forKey: "wingMetrics")
-            .map { Set($0.compactMap(Metric.init(rawValue:))) } ?? Set(Metric.allCases)
+            .map { Set($0.compactMap(Metric.init(rawValue:))) } ?? Self.defaultWingMetrics
         let savedCapacity = defaults.integer(forKey: "clipboardCapacity")
         clipboardCapacity = Self.clipboardCapacities.contains(savedCapacity) ? savedCapacity : 50
         keepClipboardHistory = defaults.object(forKey: "keepClipboardHistory") as? Bool ?? true

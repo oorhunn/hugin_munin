@@ -29,7 +29,8 @@ struct hm_sampler {
           while (!stop.stop_requested()) {
             hm_sample out{};
             out.cpu_percent = out.memory_percent = out.disk_percent =
-                out.gpu_percent = std::numeric_limits<double>::quiet_NaN();
+                out.gpu_percent = out.fan_percent =
+                    std::numeric_limits<double>::quiet_NaN();
             std::string snapshot;
             try {
               hm::ensure_coordinator();
@@ -47,6 +48,8 @@ struct hm_sampler {
               out.memory_percent = percent("memory_percent");
               out.disk_percent = percent("disk_percent");
               out.gpu_percent = percent("gpu_percent");
+              out.fan_percent = percent("fan_percent");
+              out.fan_count = s.value("fan_count", size_t{0});
               out.core_count = s.value("core_count", size_t{0});
               out.gpu_core_count = s.value("gpu_core_count", size_t{0});
               out.memory_used = s.value("memory_used", uint64_t{0});

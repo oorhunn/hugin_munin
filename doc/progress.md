@@ -2,6 +2,20 @@
 
 What has been accomplished, newest first.
 
+## 2026-12-12
+
+- Added fan speed to the notch (issue #29). The core reads each fan's current, minimum, and
+  maximum speed from the SMC through IOKit and reports the busiest fan as a percentage of its
+  range. The expanded System slide shows a Fan stat on Macs with fans, and Fan can be turned on
+  beside the collapsed notch in Settings, where it is off by default. The fan count, key types,
+  and limits are read once, which cut a fan read from about 1.5 ms to about 0.4 ms. This work was
+  started on 2026-12-10 and finished today. On this MacBook Pro (Mac14,10) both fans read
+  correctly through the collector and the C bridge (stopped at idle, so 0%; limits 1350–5349 and
+  1458–5777 RPM). The app built, all 12 CTest suites passed, clang-format, clang-tidy, SwiftFormat,
+  and SwiftLint passed, and the app stayed running for the 10-second smoke test. Unverified: a
+  non-zero reading with the fans spinning, the expanded panel's layout with five stats, the
+  notch wing with Fan turned on, and a Mac without fans.
+
 ## 2026-12-09
 
 - Made the notch buttons more visible (issue #26). A shared `NotchButtonStyle` in

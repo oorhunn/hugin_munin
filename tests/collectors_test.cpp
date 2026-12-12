@@ -35,6 +35,17 @@ int main()
                 (*gpu.utilization >= 0 && *gpu.utilization <= 100),
             "GPU utilization is a percentage");
 
+  // Fanless Macs and virtual machines report no fans, which is not an error.
+  const auto fans = hm::collect_fans();
+  require(fans.has_value(), "Fan speeds are readable");
+  for (const auto &fan : *fans) {
+    require(fan.rpm >= 0 && fan.min_rpm >= 0 && fan.max_rpm >= 0,
+            "Fan speeds are not negative");
+    const auto percent = hm::fan_percent(fan);
+    require(!percent || (*percent >= 0 && *percent <= 100),
+            "Fan percent is a percentage");
+  }
+
   const auto disk = hm::collect_disk();
   require(disk.has_value(), "Disk capacity is readable");
   require(disk->total > 0 && disk->used <= disk->total,

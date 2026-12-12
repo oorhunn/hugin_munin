@@ -379,6 +379,9 @@ int main()
   require(std::isnan(sample.gpu_percent) ||
               (sample.gpu_percent >= 0 && sample.gpu_percent <= 100),
           "GPU is unknown or a percentage");
+  require(std::isnan(sample.fan_percent) ||
+              (sample.fan_percent >= 0 && sample.fan_percent <= 100),
+          "Fan is unknown or a percentage");
   require(sample.memory_total > 0 && sample.memory_used <= sample.memory_total,
           "Memory sizes");
   require(sample.memory_percent > 0 && sample.memory_percent <= 100,
