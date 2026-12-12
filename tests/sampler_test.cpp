@@ -45,6 +45,13 @@ struct Fake {
               if (fail)
                 return std::unexpected("pressure");
               return hm::MemoryPressure::normal;
+            },
+            [this]() -> hm::Collected<std::vector<hm::Fan>> {
+              if (fail)
+                return std::unexpected("fans");
+              return std::vector<hm::Fan>{
+                  {.rpm = 3500, .min_rpm = 1000, .max_rpm = 6000},
+                  {.rpm = 0, .min_rpm = 0, .max_rpm = 0}};
             }};
   }
 };
@@ -62,6 +69,9 @@ int main()
           "First pass reads everything");
   require(first.gpu_percent == 60.0 && first.gpu_core_count == 19,
           "First pass reads the GPU");
+  require(first.fan_percent && std::abs(*first.fan_percent - 50) < 1e-9 &&
+              first.fan_count == 2,
+          "First pass reads the fans");
 
   fake.user = 30;
   fake.idle = 70;
@@ -83,6 +93,8 @@ int main()
       "Retained values explicitly marked stale; pressure failure is unknown");
   require(!failed.cpu_percent, "A failed CPU read is unknown, not stale");
   require(!failed.gpu_percent, "A failed GPU read is unknown, not stale");
+  require(!failed.fan_percent && failed.fan_count == 0,
+          "A failed fan read is unknown, not stale");
   require(failed.memory && failed.memory->used == 40,
           "A failed memory read keeps the last value");
   require(failed.disk && failed.disk->used == 50,

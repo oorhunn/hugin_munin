@@ -63,6 +63,9 @@
 | 2026-11-05 | The disk tracker window only reads. It can show an item in Finder but not delete it. | Deleting is a separate feature with its own risks, and it was not requested. Proposed during the build. |
 | 2026-11-06 | The expanded notch panel has two slides, System and Disk, moved between by a swipe or by labels in its footer. | Set by the project owner, who asked to see the disk summary there. The panel keeps its size, and the slide uses the same report and period as the window. |
 | 2026-11-06 | The slides are positioned by an offset from the current page, not a paging `ScrollView`. | A `ScrollView` rebuilt on each expand came to rest about 3 points out of place, and showed the wrong slide after a reopen. Found during the build. |
+| 2026-12-10 | Fan speed is shown as the busiest fan's place between its minimum and maximum speed, clamped to 0–100. | A stopped or idle fan reads 0% and full speed reads 100%, which says how hard the cooling works better than a share of the maximum would. Proposed during the build. |
+| 2026-12-10 | Fan is off beside the collapsed notch by default, and the expanded Fan stat appears only when the Mac reports a fan. | Many Macs, such as the MacBook Air, have no fan, and a fifth label would widen both wings for everyone. Proposed during the build. |
+| 2026-12-12 | Fan count, key types, and speed limits are read once per process; only current speeds are read on each sample. | It cut a fan read from about 1.5 ms to about 0.4 ms. A tool that changes a fan's minimum speed is reflected after the service restarts. Found during the build. |
 
 ## Open questions
 

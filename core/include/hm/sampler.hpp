@@ -29,6 +29,9 @@ struct Sample {
   std::optional<double>
       gpu_percent; // empty when unknown; never a stale reading
   std::optional<std::size_t> gpu_core_count;
+  std::optional<double>
+      fan_percent; // the busiest fan; empty when unknown or there are none
+  std::size_t fan_count = 0;
 };
 
 struct Sources {
@@ -39,6 +42,7 @@ struct Sources {
   std::function<Collected<std::vector<Gpu>>()> gpus = collect_gpus;
   std::function<Collected<MemoryPressure>()> memory_pressure =
       collect_memory_pressure;
+  std::function<Collected<std::vector<Fan>>()> fans = collect_fans;
 };
 
 struct Intervals {

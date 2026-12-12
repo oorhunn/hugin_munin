@@ -111,6 +111,7 @@ private struct SwiftBehaviorTests {
         let settings = Settings(defaults: defaults)
         require(settings.interval == 1 && settings.clipboardCapacity == 50, "Preference defaults")
         require(settings.keepClipboardHistory && settings.shortcut == .standard, "History and shortcut defaults")
+        require(settings.wingMetrics == [.cpu, .memory, .disk, .gpu], "Fan is off beside the notch by default")
         var events: [String] = []
         settings.onIntervalChange = { events.append("interval:\($0)") }
         settings.onWingMetricsChange = { events.append("wings") }
@@ -125,6 +126,9 @@ private struct SwiftBehaviorTests {
         require(events == ["interval:2.0", "wings", "capacity:100", "shortcut:⌘A", "history"],
                 "Each setting emits its callback")
         require(settings.leftMetrics == [.cpu, .memory] && settings.rightMetrics == [.gpu], "Ordered metric split")
+        settings.wingMetrics = [.fan, .cpu, .memory]
+        require(settings.leftMetrics == [.cpu, .memory] && settings.rightMetrics == [.fan], "Fan sits after the others")
+        settings.wingMetrics = [.gpu, .cpu, .memory]
         require(settings.clipboardHistoryFile == nil, "Disabled persistence has no path")
         let loaded = Settings(defaults: defaults)
         require(loaded.interval == 2 && loaded.clipboardCapacity == 100 && !loaded.keepClipboardHistory,

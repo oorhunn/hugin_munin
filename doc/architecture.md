@@ -31,8 +31,10 @@ policy, protocol, and limitations. JSON uses vendored nlohmann/json 3.12.0 (MIT 
 
 1. `hm::Sampler` in the service runs on its own thread and calls the collectors.
 2. `hm::SampleTracker` turns the readings into an `hm::Sample`. CPU usage needs two readings, and a
-   failed memory or disk read keeps the previous value. GPU usage is never stale: it becomes
-   unknown instead.
+   failed memory or disk read keeps the previous value. GPU and fan usage are never stale: they
+   become unknown instead. On macOS, fan speeds come from the SMC (`FNum`, `F<n>Ac`, `F<n>Mn`,
+   `F<n>Mx`), and a Mac without fans reports an empty list rather than an error. The fan count, key
+   types, and speed limits are read once, so each sample reads only the current speeds.
 3. Disk is read every 60 seconds by default, because it costs far more than the other collectors.
 4. The bridge reads the service snapshot and converts it to `hm_sample`, including a callback-scoped JSON payload; unknown percentages are NaN.
 5. `Monitor.swift` receives it on the sampling thread and publishes it on the main actor.

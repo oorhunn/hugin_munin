@@ -1,6 +1,7 @@
 #include "hm/metrics.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace hm {
 
@@ -48,6 +49,26 @@ std::optional<double> busiest_gpu(std::span<const Gpu> gpus)
   for (const auto &gpu : gpus)
     if (gpu.utilization && (!busiest || *gpu.utilization > *busiest))
       busiest = gpu.utilization;
+  return busiest;
+}
+
+std::optional<double> fan_percent(const Fan &fan)
+{
+  if (!std::isfinite(fan.rpm) || !std::isfinite(fan.min_rpm) ||
+      !std::isfinite(fan.max_rpm) || fan.max_rpm <= fan.min_rpm)
+    return std::nullopt;
+  const double percent =
+      100.0 * (fan.rpm - fan.min_rpm) / (fan.max_rpm - fan.min_rpm);
+  return std::clamp(percent, 0.0, 100.0);
+}
+
+std::optional<double> busiest_fan(std::span<const Fan> fans)
+{
+  std::optional<double> busiest;
+  for (const auto &fan : fans)
+    if (const auto percent = fan_percent(fan);
+        percent && (!busiest || *percent > *busiest))
+      busiest = percent;
   return busiest;
 }
 

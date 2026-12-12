@@ -27,6 +27,8 @@ struct SystemState: Sendable {
     var memoryPercent: Double?
     var diskPercent: Double?
     var gpuPercent: Double?
+    /// The busiest fan, from 0 at its minimum speed to 100 at its maximum.
+    var fanPercent: Double?
     var memoryUsed: UInt64 = 0
     var memoryTotal: UInt64 = 0
     var diskFree: UInt64 = 0
@@ -36,6 +38,7 @@ struct SystemState: Sendable {
     var registeredAgents = 0
     var coreCount = 0
     var gpuCoreCount = 0
+    var fanCount = 0
 
     init() {}
 
@@ -52,11 +55,13 @@ struct SystemState: Sendable {
         memoryPercent = Self.known(sample.memory_percent)
         diskPercent = Self.known(sample.disk_percent)
         gpuPercent = Self.known(sample.gpu_percent)
+        fanPercent = Self.known(sample.fan_percent)
         memoryUsed = sample.memory_used
         memoryTotal = sample.memory_total
         diskFree = sample.disk_free
         coreCount = sample.core_count
         gpuCoreCount = sample.gpu_core_count
+        fanCount = sample.fan_count
     }
 
     private static func known(_ value: Double) -> Double? { value.isNaN ? nil : value }

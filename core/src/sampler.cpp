@@ -33,6 +33,13 @@ const Sample &SampleTracker::update(std::chrono::steady_clock::time_point now)
   } else {
     sample_.gpu_percent.reset();
   }
+  if (const auto fans = sources_.fans()) {
+    sample_.fan_percent = busiest_fan(*fans);
+    sample_.fan_count = fans->size();
+  } else {
+    sample_.fan_percent.reset();
+    sample_.fan_count = 0;
+  }
   if (!last_disk_read_ || now - *last_disk_read_ >= disk_interval_) {
     last_disk_read_ = now;
     const auto disk = sources_.disk();
