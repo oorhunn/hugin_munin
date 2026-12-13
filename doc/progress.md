@@ -5,7 +5,7 @@ What has been accomplished, newest first.
 ## 2026-12-13
 
 - Reordered the metrics beside the collapsed notch to CPU, GPU, memory, disk, then fan. The
-  settings menu lists them in the same order. The expanded System slide keeps its own order. Fan
+  settings menu and the expanded System slide use the same order. Fan
   stays off by default, and on this MacBook Pro it was turned on in the user's own preferences.
 
 ## 2026-12-12
