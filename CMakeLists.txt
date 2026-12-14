@@ -7,6 +7,22 @@ if(NOT APPLE)
   message(FATAL_ERROR "Only the macOS backend is implemented so far")
 endif()
 
+# macOS ties privacy grants to the signature. An ad hoc signature ("-") changes with every build,
+# so each rebuild asks for every permission again. scripts/create_signing_identity.sh makes a local
+# identity that stays the same, and it is used when present.
+set(HM_CODESIGN_IDENTITY "" CACHE STRING
+  "Code signing identity for the app bundle: empty picks the local identity when present, - signs ad hoc")
+set(hm_codesign_identity "${HM_CODESIGN_IDENTITY}")
+if(hm_codesign_identity STREQUAL "")
+  set(hm_codesign_identity "-")
+  execute_process(COMMAND security find-identity -p codesigning
+    OUTPUT_VARIABLE hm_identities ERROR_QUIET)
+  if(hm_identities MATCHES "\"Hugin Munin Local Signing\"")
+    set(hm_codesign_identity "Hugin Munin Local Signing")
+  endif()
+endif()
+message(STATUS "Signing HuginMunin.app with: ${hm_codesign_identity}")
+
 # The pasteboard backend under core/src/platform/macos/ is Objective-C++.
 enable_language(OBJCXX)
 
@@ -78,10 +94,11 @@ add_dependencies(HuginMunin hm-service hm-mcp hm-run)
 add_custom_command(TARGET HuginMunin POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E rm -f $<TARGET_FILE:HuginMunin>.d $<TARGET_FILE:HuginMunin>.emit-module.d
   COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:hm-service> $<TARGET_FILE:hm-mcp> $<TARGET_FILE:hm-run> $<TARGET_FILE_DIR:HuginMunin>
-  COMMAND codesign --force --sign - $<TARGET_FILE_DIR:HuginMunin>/hm-run
-  COMMAND codesign --force --sign - $<TARGET_FILE_DIR:HuginMunin>/hm-service
-  COMMAND codesign --force --sign - $<TARGET_FILE_DIR:HuginMunin>/hm-mcp
-  COMMAND codesign --force --sign - $<TARGET_BUNDLE_DIR:HuginMunin>
+  COMMAND codesign --force --sign ${hm_codesign_identity} $<TARGET_FILE_DIR:HuginMunin>/hm-run
+  COMMAND codesign --force --sign ${hm_codesign_identity} $<TARGET_FILE_DIR:HuginMunin>/hm-service
+  COMMAND codesign --force --sign ${hm_codesign_identity} $<TARGET_FILE_DIR:HuginMunin>/hm-mcp
+  COMMAND codesign --force --sign ${hm_codesign_identity} $<TARGET_BUNDLE_DIR:HuginMunin>
+  VERBATIM
 )
 
 include(CTest)

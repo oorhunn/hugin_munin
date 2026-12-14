@@ -2,6 +2,22 @@
 
 What has been accomplished, newest first.
 
+## 2026-12-14
+
+- Stopped rebuilds from asking for every permission again. The build was signed ad hoc, and macOS
+  tied each grant to that build's hash (`designated => cdhash …`). The new
+  `scripts/create_signing_identity.sh` creates a self-signed "Hugin Munin Local Signing" code
+  signing identity. CMake uses it automatically when it exists (or `HM_CODESIGN_IDENTITY` when
+  set), and otherwise signs ad hoc as before. With the identity, the designated requirement is
+  the bundle identifier plus the certificate, so it stays the same across builds. Verified: the
+  script created the identity in this Mac's login keychain, configure picked it up, and two
+  rebuilds produced the same requirement (`identifier "com.anilorhundemiroglu.HuginMunin" and
+  certificate leaf = H"5b7c…"`). `codesign --verify --deep --strict` passed, all 12 CTest suites
+  passed, and the app stayed running for the 10-second smoke test. A build folder configured
+  before this change can hold an older cached value; `-DHM_CODESIGN_IDENTITY=` clears it.
+  Unverified: Full Disk Access persisting across a rebuild, which needs the grant in System
+  Settings first.
+
 ## 2026-12-13
 
 - Reordered the metrics beside the collapsed notch to CPU, GPU, memory, disk, then fan. The

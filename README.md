@@ -72,7 +72,9 @@ After each drive's first scan, scans repeat every 6 hours while the app runs, an
 `~/Library/Application Support/HuginMunin/DiskHistory` for up to 90 days. Nothing scans until you
 ask for the first one, because macOS asks for permission to read folders such as Documents.
 Folders that cannot be read are left out and counted at the bottom of the window. **Allow Access…**
-opens Full Disk Access in System Settings.
+opens Full Disk Access in System Settings. Granting it once replaces the per-folder prompts. If you
+build from source, run `scripts/create_signing_identity.sh` once first, or each rebuild asks again
+(see [development](doc/development.md#keep-permissions-across-rebuilds)).
 
 Sizes are measured as space allocated on disk, and hard links count once. Known limits:
 
