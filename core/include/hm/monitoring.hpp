@@ -7,8 +7,8 @@ namespace hm {
 // Portable file management. The platform supplies user/config/executable paths.
 class MonitoringSettings {
 public:
-  MonitoringSettings(std::filesystem::path home, std::filesystem::path state,
-                     std::filesystem::path runner,
+  MonitoringSettings(const std::filesystem::path &home,
+                     std::filesystem::path state, std::filesystem::path runner,
                      std::filesystem::path codex = {},
                      std::filesystem::path opencode = {});
   Json snapshot();
@@ -24,8 +24,8 @@ private:
   std::vector<Client> clients_;
   std::filesystem::path state_, runner_;
   std::mutex mutex_;
-  std::string block(const Client &client) const;
-  std::vector<std::string> read_patterns() const;
+  [[nodiscard]] std::string block(const Client &client) const;
+  [[nodiscard]] std::vector<std::string> read_patterns() const;
 };
 
 // Case-insensitive substring matching against executable names, never

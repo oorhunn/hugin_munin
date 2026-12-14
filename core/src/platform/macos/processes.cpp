@@ -64,8 +64,12 @@ MonitoringSettings &monitoring_settings()
         std::filesystem::weakly_canonical(executable.data()).parent_path() /
         "hm-run";
     // These are the client-documented configuration root overrides.
+    // The app and its tests never mutate their environment; hm-run's setenv
+    // calls execute in a separate process. These reads cannot race a writer.
+    // NOLINTBEGIN(concurrency-mt-unsafe)
     const char *codex = std::getenv("CODEX_HOME");
     const char *xdg = std::getenv("XDG_CONFIG_HOME");
+    // NOLINTEND(concurrency-mt-unsafe)
     return MonitoringSettings(
         home, home / "Library/Application Support/HuginMunin", runner,
         codex && *codex ? std::filesystem::path(codex) : home / ".codex",

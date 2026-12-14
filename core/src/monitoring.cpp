@@ -30,7 +30,8 @@ std::string read(const fs::path &path)
 }
 std::pair<size_t, size_t> markers(const std::string &text)
 {
-  auto first = text.find(begin), last = text.find(end);
+  auto first = text.find(begin);
+  auto last = text.find(end);
   if (first == std::string::npos && last == std::string::npos)
     return {first, last};
   if (first == std::string::npos || last == std::string::npos || last < first ||
@@ -90,7 +91,7 @@ std::string quote(const std::string &value)
   return result + "'";
 }
 } // namespace
-MonitoringSettings::MonitoringSettings(fs::path home, fs::path state,
+MonitoringSettings::MonitoringSettings(const fs::path &home, fs::path state,
                                        fs::path runner, fs::path codex,
                                        fs::path opencode)
     : state_(std::move(state)), runner_(std::move(runner))
@@ -140,7 +141,7 @@ std::string MonitoringSettings::block(const Client &client) const
 }
 Json MonitoringSettings::snapshot()
 {
-  std::lock_guard lock(mutex_);
+  const std::scoped_lock lock(mutex_);
   Json agents = Json::array();
   for (const auto &client : clients_) {
     Json item = {{"id", client.id},
@@ -172,7 +173,7 @@ Json MonitoringSettings::snapshot()
 }
 void MonitoringSettings::set_agent(const std::string &id, bool enabled)
 {
-  std::lock_guard lock(mutex_);
+  const std::scoped_lock lock(mutex_);
   auto found = std::ranges::find(clients_, id, &Client::id);
   if (found == clients_.end())
     throw std::runtime_error("Unknown agent app");
@@ -200,12 +201,12 @@ std::vector<std::string> MonitoringSettings::read_patterns() const
 }
 std::vector<std::string> MonitoringSettings::patterns()
 {
-  std::lock_guard lock(mutex_);
+  const std::scoped_lock lock(mutex_);
   return read_patterns();
 }
 void MonitoringSettings::set_patterns(const std::vector<std::string> &patterns)
 {
-  std::lock_guard lock(mutex_);
+  const std::scoped_lock lock(mutex_);
   if (patterns.size() > 32)
     throw std::runtime_error("Choose at most 32 executable name filters");
   std::vector<std::string> clean;
@@ -228,7 +229,7 @@ bool matches_process(std::string name, const std::vector<std::string> &patterns)
 {
   name = lower(std::move(name));
   return std::ranges::any_of(patterns, [&](const auto &pattern) {
-    return !pattern.empty() && name.find(lower(pattern)) != std::string::npos;
+    return !pattern.empty() && name.contains(lower(pattern));
   });
 }
 Json ProcessMonitor::sample(const std::vector<ProcessSample> &processes,

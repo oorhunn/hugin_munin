@@ -44,8 +44,7 @@ int main()
   auto installed = read(instructions);
   require(installed.starts_with("Keep these instructions.\n"),
           "Installation preserves existing instructions");
-  require(installed.find("'\\''") != std::string::npos,
-          "Runner shell paths escape quotes");
+  require(installed.contains("'\\''"), "Runner shell paths escape quotes");
   require(read(instructions.string() + ".hugin-munin-backup") ==
               "Keep these instructions.\n",
           "The original file is backed up");
@@ -55,8 +54,8 @@ int main()
   std::ofstream(instructions, std::ios::app) << "Later user edit.\n";
   settings.set_agent("codex", false);
   require(
-      read(instructions).find("Later user edit.") != std::string::npos &&
-          read(instructions).find("hugin-munin:start") == std::string::npos,
+      read(instructions).contains("Later user edit.") &&
+          !read(instructions).contains("hugin-munin:start"),
       "Disabling removes only the managed block, preserving later user edits");
   std::ofstream(instructions) << "<!-- hugin-munin:start -->\nUnfinished block";
   auto malformed = read(instructions);
@@ -71,15 +70,12 @@ int main()
   std::ofstream(root / ".codex/AGENTS.override.md") << "Global override\n";
   hm::MonitoringSettings override_settings(root, root / "state", runner);
   override_settings.set_agent("codex", true);
-  require(
-      !fs::exists(instructions) &&
-          read(root / ".codex/AGENTS.override.md").find("hugin-munin:start") !=
-              std::string::npos,
-      "Codex's active global override receives instructions");
+  require(!fs::exists(instructions) && read(root / ".codex/AGENTS.override.md")
+                                           .contains("hugin-munin:start"),
+          "Codex's active global override receives instructions");
   settings.set_agent("claude", true);
   require(
-      read(root / ".claude/CLAUDE.md").find("Other agent apps must ignore") !=
-          std::string::npos,
+      read(root / ".claude/CLAUDE.md").contains("Other agent apps must ignore"),
       "Claude instructions do not opt OpenCode in through its fallback");
   settings.set_agent("opencode", true);
   require(fs::exists(root / ".config/opencode/AGENTS.md"),
