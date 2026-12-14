@@ -401,13 +401,13 @@ private struct NotchPanel: View {
                 .font(.caption)
             }
             HStack {
-                Text("Jobs").font(.caption.weight(.semibold))
+                Text("Jobs & processes").font(.caption.weight(.semibold))
                 Spacer()
                 Text("\(system.registeredAgents) agents · \(system.pressure)")
                     .font(.caption2).foregroundStyle(.secondary)
             }
             if system.jobs.isEmpty && system.processes.isEmpty && system.processError == nil {
-                Text("No registered jobs")
+                Text("No registered jobs or matching processes")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

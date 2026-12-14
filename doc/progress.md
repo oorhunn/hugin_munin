@@ -9,8 +9,10 @@ What has been accomplished, newest first.
   selection and per-user macOS process snapshots with PID, interval CPU, and resident memory.
   The notch distinguishes observed processes from registered jobs. `hm-run --agent` identifies
   the originating client. Added temporary-home configuration and process-accounting tests.
-  Validation results are recorded below after the checks complete. No real global agent
-  instructions were changed during implementation.
+  Swift formatting/lint and whitespace checks passed locally. The resource service held the
+  local build under CPU pressure, so its queued runner was cancelled without starting work;
+  build, test, sanitizer, and launch checks are being validated through PR CI instead. No real
+  global agent instructions were changed during implementation.
 
 ## 2026-12-12
 

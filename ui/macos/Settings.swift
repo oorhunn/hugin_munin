@@ -46,6 +46,7 @@ enum Metric: String, CaseIterable, Identifiable {
 @MainActor @Observable
 final class Settings {
     @ObservationIgnored private let defaults: UserDefaults
+    let monitoring = MonitoringPreferences()
 
     static let intervals: [Double] = [0.5, 1, 2, 5, 10]
     static let clipboardCapacities: [Int] = [10, 25, 50, 100, 200]
@@ -160,7 +161,7 @@ final class LoginItem {
     }
 }
 
-private struct AgentIntegration: Decodable, Identifiable {
+struct AgentIntegration: Decodable, Identifiable {
     let id: String
     let name: String
     let path: String
@@ -178,7 +179,7 @@ private struct MonitoringConfiguration: Decodable {
 
 /// The core owns instruction files, matching rules, and persistence.
 @MainActor @Observable
-private final class MonitoringPreferences {
+final class MonitoringPreferences {
     var agents: [AgentIntegration] = []
     var filters = ""
     var error: String?
@@ -216,7 +217,7 @@ private final class MonitoringPreferences {
 }
 
 private struct MonitoringPreferencesView: View {
-    @State private var preferences = MonitoringPreferences()
+    @Bindable var preferences: MonitoringPreferences
 
     var body: some View {
         Section("Agent registration on this Mac") {
@@ -288,7 +289,7 @@ struct SettingsView: View {
                 if let error = loginItem.errorMessage {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
-                MonitoringPreferencesView()
+                MonitoringPreferencesView(preferences: settings.monitoring)
                 Section("Clipboard") {
                     Picker("History length", selection: $settings.clipboardCapacity) {
                         ForEach(Settings.clipboardCapacities, id: \.self) { capacity in
@@ -423,6 +424,7 @@ final class SettingsWindowController {
 
     func show() {
         loginItem.refresh()
+        settings.monitoring.refresh()
         let window = self.window ?? makeWindow()
         self.window = window
         NSApp.activate()
