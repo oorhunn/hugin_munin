@@ -479,13 +479,13 @@ private struct NotchPanel: View {
         HStack(alignment: .top, spacing: 16) {
             Stat(title: "CPU", percent: system.cpuPercent,
                  detail: system.coreCount == 0 ? "–" : "\(system.coreCount) cores")
+            Stat(title: "GPU", percent: system.gpuPercent,
+                 detail: system.gpuCoreCount == 0 ? "–" : "\(system.gpuCoreCount) cores")
             Stat(title: "Memory", percent: system.memoryPercent,
                  detail: system.memoryTotal == 0 ? "–"
                      : "\(Format.bytes(system.memoryUsed)) of \(Format.bytes(system.memoryTotal))")
             Stat(title: "Disk", percent: system.diskPercent,
                  detail: system.diskPercent == nil ? "–" : "\(Format.bytes(system.diskFree)) free")
-            Stat(title: "GPU", percent: system.gpuPercent,
-                 detail: system.gpuCoreCount == 0 ? "–" : "\(system.gpuCoreCount) cores")
             // Macs without fans, such as the MacBook Air, have nothing to show.
             if system.fanCount > 0 {
                 Stat(title: "Fan", percent: system.fanPercent,
