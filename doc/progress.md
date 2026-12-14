@@ -5,10 +5,13 @@ What has been accomplished, newest first.
 ## 2026-12-14
 
 - Resolved PR #32's conflict with the newer metric-order progress entry while preserving both
-  changes. Confirmed the original CI's Debug build, all 13 test suites, launch smoke test,
-  Swift checks, and ASan/UBSan tests passed. Release, C++ lint, TSan, and coverage never reached
-  checkout: GitHub reported that macOS hosted runners could not acquire the jobs under capacity
-  constraints. Restarted those checks; merged-result validation is pending.
+  changes and the CPU/GPU/memory/disk/fan order from `main`. The merged source built locally,
+  all 13 CTest suites passed, and the app stayed running for the 10-second smoke test. Swift
+  formatting/lint, whitespace checks, and full C++ lint (local clang-tidy 23.1.5) passed. Local
+  build/test and C++ lint ran through separate one-core `hm-run` leases. The original CI's
+  Debug and ASan/UBSan jobs also passed; Release, C++ lint, TSan, and coverage never reached
+  checkout because GitHub could not acquire macOS hosted runners. Restarted validation on the
+  merged branch; hosted results, including the pinned clang-tidy 23.1.4 check, remain pending.
 
 - Implemented opt-in global agent registration setup for Codex, Claude Code, and OpenCode in
   Settings, preserving existing instructions and backing them up. Added saved executable-name
