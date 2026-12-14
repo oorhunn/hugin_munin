@@ -2,6 +2,16 @@
 
 What has been accomplished, newest first.
 
+## 2026-12-14
+
+- Implemented opt-in global agent registration setup for Codex, Claude Code, and OpenCode in
+  Settings, preserving existing instructions and backing them up. Added saved executable-name
+  selection and per-user macOS process snapshots with PID, interval CPU, and resident memory.
+  The notch distinguishes observed processes from registered jobs. `hm-run --agent` identifies
+  the originating client. Added temporary-home configuration and process-accounting tests.
+  Validation results are recorded below after the checks complete. No real global agent
+  instructions were changed during implementation.
+
 ## 2026-12-12
 
 - Added fan speed to the notch (issue #29). The core reads each fan's current, minimum, and

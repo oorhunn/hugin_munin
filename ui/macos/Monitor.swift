@@ -13,6 +13,19 @@ struct RegisteredJob: Decodable, Identifiable, Sendable {
     let overdue: Bool
 }
 
+struct ObservedProcess: Decodable, Identifiable, Sendable {
+    let id: String
+    let pid: Int
+    let name: String
+    let cpu_percent: Double?
+    let memory_bytes: UInt64
+}
+
+private struct ProcessSnapshot: Decodable {
+    let processes: [ObservedProcess]
+    let error: String?
+}
+
 private struct CoordinationSnapshot: Decodable {
     struct Capacity: Decodable { let pressure: String; let paused: Bool? }
     let jobs: [RegisteredJob]
@@ -33,6 +46,8 @@ struct SystemState: Sendable {
     var memoryTotal: UInt64 = 0
     var diskFree: UInt64 = 0
     var jobs: [RegisteredJob] = []
+    var processes: [ObservedProcess] = []
+    var processError: String?
     var pressure = "Connecting"
     var admissionsPaused = false
     var registeredAgents = 0
@@ -50,6 +65,12 @@ struct SystemState: Sendable {
             jobs = snapshot.jobs
             pressure = snapshot.error ?? snapshot.capacity?.pressure ?? "unknown"
             registeredAgents = snapshot.registered_agents ?? 0
+        }
+        if let json = sample.processes_json,
+           let data = String(cString: json).data(using: .utf8),
+           let snapshot = try? JSONDecoder().decode(ProcessSnapshot.self, from: data) {
+            processes = snapshot.processes
+            processError = snapshot.error
         }
         cpuPercent = Self.known(sample.cpu_percent)
         memoryPercent = Self.known(sample.memory_percent)

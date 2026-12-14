@@ -219,15 +219,23 @@ private struct SwiftBehaviorTests {
             sample.cpu_percent = 42
             sample.memory_percent = .nan
             sample.coordination_json = UnsafePointer(json)
+            let processes = strdup("{\"processes\":[{\"id\":\"42:start\",\"pid\":42,\"name\":\"Python\",\"cpu_percent\":201.5,\"memory_bytes\":2048}]}")!
+            sample.processes_json = UnsafePointer(processes)
             receiveSample(&sample, UnsafeMutableRawPointer(bitPattern: address))
             // C owns this memory only until the callback returns.
             memset(json, 120, strlen(json))
             free(json)
+            memset(processes, 120, strlen(processes))
+            free(processes)
         }
         require(monitor!.state.cpuPercent == nil, "Worker callback queues main actor publication")
         await requireEventually("Sample reaches the main actor") { monitor!.state.cpuPercent == 42 }
         require(monitor!.state.registeredAgents == 7 &&
                 monitor!.state.pressure == "normal", "Callback deep copies borrowed sample and JSON")
+        require(monitor!.state.processes.first?.pid == 42 &&
+                monitor!.state.processes.first?.cpu_percent == 201.5 &&
+                monitor!.state.processes.first?.memory_bytes == 2048,
+                "Observed process snapshot is deep copied independently of registered jobs")
         onWorker {
             var sample = hm_sample()
             receiveSample(&sample, UnsafeMutableRawPointer(bitPattern: address))

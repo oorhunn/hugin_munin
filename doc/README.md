@@ -5,6 +5,7 @@ Start with the page that matches what you need.
 | Page | Read it to |
 | --- | --- |
 | [Architecture](architecture.md) | Understand how the core, the bridge, and the UI fit together |
+| [Global monitoring](global-monitoring.md) | Select agent apps for global registration and observe matching system processes |
 | [Resource coordination utilities](resource-coordination.md) | Connect MCP clients, register jobs, and run coordinated commands |
 | [Resource coordination plan](resource-coordination-plan.md) | Review the proposed MCP service, agent reservations, and responsiveness safeguards |
 | [Disk tracking](disk-tracking.md) | Track internal and external volumes, including offline history |

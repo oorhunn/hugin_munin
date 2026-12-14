@@ -1,5 +1,6 @@
 import AppKit
 import Carbon.HIToolbox
+import HMBridge
 import Observation
 import ServiceManagement
 import SwiftUI
@@ -159,6 +160,101 @@ final class LoginItem {
     }
 }
 
+private struct AgentIntegration: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let path: String
+    let enabled: Bool
+    let needs_update: Bool
+    let error: String?
+}
+
+private struct MonitoringConfiguration: Decodable {
+    let agents: [AgentIntegration]?
+    let patterns: [String]?
+    let runner_available: Bool?
+    let error: String?
+}
+
+/// The core owns instruction files, matching rules, and persistence.
+@MainActor @Observable
+private final class MonitoringPreferences {
+    var agents: [AgentIntegration] = []
+    var filters = ""
+    var error: String?
+    var runnerAvailable = false
+
+    func refresh() { receive(hm_monitoring_settings()) }
+
+    func setAgent(_ agent: AgentIntegration, enabled: Bool) {
+        receive(hm_monitoring_set_agent(agent.id, enabled))
+    }
+
+    func saveFilters() {
+        let values = filters.components(separatedBy: ",")
+        guard let data = try? JSONEncoder().encode(values),
+              let json = String(data: data, encoding: .utf8) else { return }
+        receive(hm_monitoring_set_patterns(json))
+    }
+
+    private func receive(_ pointer: UnsafeMutablePointer<CChar>?) {
+        guard let pointer else {
+            error = "Unable to read monitoring settings."
+            return
+        }
+        defer { hm_monitoring_free(pointer) }
+        guard let data = String(cString: pointer).data(using: .utf8),
+              let snapshot = try? JSONDecoder().decode(MonitoringConfiguration.self, from: data) else {
+            error = "Unable to read monitoring settings."
+            return
+        }
+        error = snapshot.error
+        if let agents = snapshot.agents { self.agents = agents }
+        if let patterns = snapshot.patterns { filters = patterns.joined(separator: ", ") }
+        if let available = snapshot.runner_available { runnerAvailable = available }
+    }
+}
+
+private struct MonitoringPreferencesView: View {
+    @State private var preferences = MonitoringPreferences()
+
+    var body: some View {
+        Section("Agent registration on this Mac") {
+            ForEach(preferences.agents) { agent in
+                Toggle(agent.name, isOn: Binding(get: { agent.enabled }, set: {
+                    preferences.setAgent(agent, enabled: $0)
+                }))
+                .help(agent.path)
+                if agent.needs_update {
+                    Button("Update \(agent.name) setup") { preferences.setAgent(agent, enabled: true) }
+                }
+                if let error = agent.error {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+            }
+            Text("Requires registration for heavy tasks in every repo. Restart agent sessions after changing. Instructions guide agents; they do not enforce command execution.")
+                .font(.caption).foregroundStyle(.secondary)
+            if !preferences.runnerAvailable {
+                Text("hm-run is missing. Reinstall the app to enable registration.")
+                    .font(.caption).foregroundStyle(.red)
+            }
+        }
+        Section("Observe processes") {
+            TextField("Executable names", text: $preferences.filters, prompt: Text("python, node, cargo"))
+            Button("Save process selection") { preferences.saveFilters() }
+            Text("Comma-separated parts of executable names, ignoring case. Matches your account’s processes, including existing runs. Leave empty to turn off. Observed processes have no resource reservation.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if let error = preferences.error {
+            Text(error).font(.caption).foregroundStyle(.red)
+        }
+        // Refresh when opened, preserving unsaved filter edits during sampling.
+        Text("Agent setup preserves existing instructions and keeps a backup before the first change.")
+            .font(.caption).foregroundStyle(.secondary)
+            .onAppear { preferences.refresh() }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var settings: Settings
     let clipboard: ClipboardStore
@@ -166,69 +262,71 @@ struct SettingsView: View {
     let shortcutRecorder: ShortcutRecorder
 
     var body: some View {
-        Form {
-            Picker("Update every", selection: $settings.interval) {
-                ForEach(Settings.intervals, id: \.self) { interval in
-                    Text(interval.formatted() + " s").tag(interval)
-                }
-            }
-            LabeledContent("Beside the notch") {
-                HStack(spacing: 12) {
-                    ForEach(Metric.allCases) { metric in
-                        Toggle(metric.title, isOn: binding(for: metric))
-                            .toggleStyle(.checkbox)
+        ScrollView {
+            Form {
+                Picker("Update every", selection: $settings.interval) {
+                    ForEach(Settings.intervals, id: \.self) { interval in
+                        Text(interval.formatted() + " s").tag(interval)
                     }
                 }
-            }
-            Toggle("Launch at login", isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
-            if loginItem.status == .requiresApproval {
-                HStack {
-                    Text("Needs your approval in System Settings.")
-                    Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
-                }
-                .font(.caption)
-            }
-            if let error = loginItem.errorMessage {
-                Text(error).font(.caption).foregroundStyle(.red)
-            }
-            Section("Clipboard") {
-                Picker("History length", selection: $settings.clipboardCapacity) {
-                    ForEach(Settings.clipboardCapacities, id: \.self) { capacity in
-                        Text("\(capacity)").tag(capacity)
-                    }
-                }
-                ShortcutPicker(settings: settings, recorder: shortcutRecorder)
-                Toggle("Keep history after quitting", isOn: $settings.keepClipboardHistory)
-                Text("Saved on this Mac without encryption, readable only by your account.")
-                    .font(.caption).foregroundStyle(.secondary)
-                LabeledContent("Automatic paste") {
-                    Button("Allow Accessibility…") { ClipboardPasteDelivery.requestPermission() }
-                }
-                Text("Without Accessibility permission, choosing an entry copies it; paste with ⌘V.")
-                    .font(.caption).foregroundStyle(.secondary)
-                LabeledContent("History") {
-                    Button("Clear History") { clipboard.clear() }
-                        .disabled(clipboard.entries.isEmpty)
-                }
-                if let error = clipboard.persistenceError {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                    HStack {
-                        if clipboard.persistenceRetryScheduled {
-                            Text("Retrying automatically…").font(.caption)
+                LabeledContent("Beside the notch") {
+                    HStack(spacing: 12) {
+                        ForEach(Metric.allCases) { metric in
+                            Toggle(metric.title, isOn: binding(for: metric))
+                                .toggleStyle(.checkbox)
                         }
-                        Button("Retry History Storage") { clipboard.retryPersistence() }
+                    }
+                }
+                Toggle("Launch at login", isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
+                if loginItem.status == .requiresApproval {
+                    HStack {
+                        Text("Needs your approval in System Settings.")
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                    .font(.caption)
+                }
+                if let error = loginItem.errorMessage {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+                MonitoringPreferencesView()
+                Section("Clipboard") {
+                    Picker("History length", selection: $settings.clipboardCapacity) {
+                        ForEach(Settings.clipboardCapacities, id: \.self) { capacity in
+                            Text("\(capacity)").tag(capacity)
+                        }
+                    }
+                    ShortcutPicker(settings: settings, recorder: shortcutRecorder)
+                    Toggle("Keep history after quitting", isOn: $settings.keepClipboardHistory)
+                    Text("Saved on this Mac without encryption, readable only by your account.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("Automatic paste") {
+                        Button("Allow Accessibility…") { ClipboardPasteDelivery.requestPermission() }
+                    }
+                    Text("Without Accessibility permission, choosing an entry copies it; paste with ⌘V.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("History") {
+                        Button("Clear History") { clipboard.clear() }
+                            .disabled(clipboard.entries.isEmpty)
+                    }
+                    if let error = clipboard.persistenceError {
+                        Text(error).font(.caption).foregroundStyle(.red)
+                        HStack {
+                            if clipboard.persistenceRetryScheduled {
+                                Text("Retrying automatically…").font(.caption)
+                            }
+                            Button("Retry History Storage") { clipboard.retryPersistence() }
+                        }
                     }
                 }
             }
-        }
-        .onAppear { clipboard.refreshPersistenceStatus() }
-        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
-            clipboard.refreshPersistenceStatus()
+            .onAppear { clipboard.refreshPersistenceStatus() }
+            .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+                clipboard.refreshPersistenceStatus()
+            }
         }
         .pickerStyle(.segmented)
         .padding(20)
-        .frame(width: 440)
-        .fixedSize()
+        .frame(width: 480, height: 650)
     }
 
     private func binding(for metric: Metric) -> Binding<Bool> {

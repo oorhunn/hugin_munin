@@ -21,6 +21,8 @@ add_library(hm_core
   core/src/disk_tracker.cpp
   core/src/metrics.cpp
   core/src/sampler.cpp
+  core/src/monitoring.cpp
+  core/src/platform/macos/processes.cpp
   core/src/coordinator.cpp
   core/src/platform/macos/coordinator_ipc.cpp
   core/src/platform/macos/collectors.cpp
@@ -90,7 +92,7 @@ if(BUILD_TESTING)
   add_test(NAME mcp_integration COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/mcp_integration.py $<TARGET_FILE:hm-mcp>)
   set_tests_properties(mcp_integration PROPERTIES TIMEOUT 30)
   add_dependencies(hm_bridge hm-service)
-  foreach(test metrics_test collectors_test sampler_test clipboard_test bridge_test file_shelf_test coordinator_test
+  foreach(test metrics_test collectors_test sampler_test clipboard_test bridge_test file_shelf_test coordinator_test monitoring_test
           disk_snapshot_test disk_tracker_test disk_walk_test)
     add_executable(${test} tests/${test}.cpp)
     target_link_libraries(${test} PRIVATE hm_bridge)

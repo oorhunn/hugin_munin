@@ -4,6 +4,9 @@ The app includes three C++23 utilities: `hm-mcp`, `hm-service`, and `hm-run`. CM
 beside the app and copies them into `HuginMunin.app/Contents/MacOS/`. This is the first working
 coordination implementation; reservations are advisory, not OS-enforced CPU or RAM quotas.
 
+For machine-wide setup through Settings and automatic observation of selected executable names,
+see [Global monitoring](global-monitoring.md). Observed processes are separate from reservations.
+
 ## Connect an agent
 
 Configure your MCP client with the absolute path to `hm-mcp`:
@@ -55,7 +58,7 @@ Estimated queue wait is explicitly unknown; a supplied duration is not a forecas
 ## Run commands with registration and automatic heartbeats
 
 ```sh
-build/hm-run --cpu 2 --memory-mb 1024 --estimate-seconds 90 \
+build/hm-run --agent "My agent" --cpu 2 --memory-mb 1024 --estimate-seconds 90 \
   --title "Build project" --project "my-project" -- cmake --build build
 ```
 

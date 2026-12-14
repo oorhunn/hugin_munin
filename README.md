@@ -31,7 +31,10 @@ the expanded notch to change the update interval, the metrics beside the notch, 
 login, and to set the clipboard's history length, shortcut, saving, automatic paste, and clearing.
 
 The hover panel also lists registered jobs, their states, and app-supplied time estimates,
-with a control to pause new jobs.
+with a control to pause new jobs. Settings can install global registration instructions for
+Codex, Claude Code, and OpenCode, and select executable names to monitor across this Mac.
+Matching processes appear separately with PID, CPU, and memory, including already-running work.
+See [global setup and process monitoring](doc/global-monitoring.md).
 
 Bundled `hm-mcp`, `hm-service`, and `hm-run` utilities coordinate agent resource requests through
 one shared per-user service. See [setup and usage](doc/resource-coordination.md). Reservations

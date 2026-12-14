@@ -4,6 +4,7 @@
 #include "hm/clipboard.hpp"
 #include "hm/disk_tracker.hpp"
 #include "hm/file_shelf.hpp"
+#include "hm/monitoring.hpp"
 #include "hm/sampler.hpp"
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +23,7 @@ struct hm_sampler {
   std::condition_variable_any wake;
   double interval;
   bool changed = false;
+  hm::ProcessMonitor processes;
   std::jthread worker;
   hm_sampler(hm_sample_callback callback, void *context, double seconds)
       : interval(seconds),
@@ -59,6 +61,24 @@ struct hm_sampler {
               snapshot =
                   R"({"error":"Resource service unavailable","jobs":[]})";
             }
+            std::string process_json;
+            try {
+              auto patterns = hm::monitoring_settings().patterns();
+              auto selected = patterns.empty()
+                                  ? std::vector<hm::ProcessSample>{}
+                                  : hm::collect_processes();
+              process_json =
+                  hm::Json(
+                      {{"processes",
+                        processes.sample(selected, patterns,
+                                         std::chrono::steady_clock::now())}})
+                      .dump();
+            } catch (const std::exception &e) {
+              process_json = hm::Json({{"processes", hm::Json::array()},
+                                       {"error", e.what()}})
+                                 .dump();
+            }
+            out.processes_json = process_json.c_str();
             out.coordination_json = snapshot.c_str();
             callback(&out, context);
             std::unique_lock lock(mutex);
@@ -567,4 +587,46 @@ hm_disk_report *hm_disk_volume_report_create(hm_disk_tracker *tracker,
   } catch (const std::exception &) {
     return nullptr;
   }
+}
+
+namespace {
+template <typename Operation> char *monitoring_result(Operation operation)
+{
+  std::string text;
+  try {
+    operation();
+    text = hm::monitoring_settings().snapshot().dump();
+  } catch (const std::exception &e) {
+    text = hm::Json({{"error", e.what()}}).dump();
+  }
+  auto *result = static_cast<char *>(std::malloc(text.size() + 1));
+  if (result)
+    std::memcpy(result, text.c_str(), text.size() + 1);
+  return result;
+}
+} // namespace
+char *hm_monitoring_settings(void)
+{
+  return monitoring_result([] {});
+}
+char *hm_monitoring_set_agent(const char *id, bool enabled)
+{
+  return monitoring_result([&] {
+    if (!id)
+      throw std::runtime_error("Missing agent app");
+    hm::monitoring_settings().set_agent(id, enabled);
+  });
+}
+char *hm_monitoring_set_patterns(const char *json_array)
+{
+  return monitoring_result([&] {
+    if (!json_array)
+      throw std::runtime_error("Missing process filters");
+    hm::monitoring_settings().set_patterns(
+        hm::Json::parse(json_array).get<std::vector<std::string>>());
+  });
+}
+void hm_monitoring_free(char *json)
+{
+  std::free(json);
 }
