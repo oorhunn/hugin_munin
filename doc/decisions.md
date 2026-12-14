@@ -66,6 +66,7 @@
 | 2026-12-10 | Fan speed is shown as the busiest fan's place between its minimum and maximum speed, clamped to 0–100. | A stopped or idle fan reads 0% and full speed reads 100%, which says how hard the cooling works better than a share of the maximum would. Proposed during the build. |
 | 2026-12-10 | Fan is off beside the collapsed notch by default, and the expanded Fan stat appears only when the Mac reports a fan. | Many Macs, such as the MacBook Air, have no fan, and a fifth label would widen both wings for everyone. Proposed during the build. |
 | 2026-12-12 | Fan count, key types, and speed limits are read once per process; only current speeds are read on each sample. | It cut a fan read from about 1.5 ms to about 0.4 ms. A tool that changes a fan's minimum speed is reflected after the service restarts. Found during the build. |
+| 2026-12-13 | The notch wings, settings menu, and expanded System slide show CPU, GPU, memory, disk, then fan. | The user asked for this order, which puts the two processors together. |
 
 ## Global agent and process monitoring
 

@@ -7,7 +7,7 @@ import SwiftUI
 
 /// A metric the notch can show. The declaration order is the order on screen.
 enum Metric: String, CaseIterable, Identifiable {
-    case cpu, memory, disk, gpu, fan
+    case cpu, gpu, memory, disk, fan
 
     var id: Self { self }
 
@@ -66,7 +66,7 @@ final class Settings {
 
     /// Shown beside the notch until the user chooses. Fan is left out, because many Macs have none
     /// and it would widen both wings.
-    static let defaultWingMetrics: Set<Metric> = [.cpu, .memory, .disk, .gpu]
+    static let defaultWingMetrics: Set<Metric> = [.cpu, .gpu, .memory, .disk]
 
     /// The metrics beside the collapsed notch.
     var wingMetrics: Set<Metric> {

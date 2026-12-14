@@ -4,6 +4,12 @@ What has been accomplished, newest first.
 
 ## 2026-12-14
 
+- Resolved PR #32's conflict with the newer metric-order progress entry while preserving both
+  changes. Confirmed the original CI's Debug build, all 13 test suites, launch smoke test,
+  Swift checks, and ASan/UBSan tests passed. Release, C++ lint, TSan, and coverage never reached
+  checkout: GitHub reported that macOS hosted runners could not acquire the jobs under capacity
+  constraints. Restarted those checks; merged-result validation is pending.
+
 - Implemented opt-in global agent registration setup for Codex, Claude Code, and OpenCode in
   Settings, preserving existing instructions and backing them up. Added saved executable-name
   selection and per-user macOS process snapshots with PID, interval CPU, and resident memory.
@@ -13,6 +19,12 @@ What has been accomplished, newest first.
   local build under CPU pressure, so its queued runner was cancelled without starting work;
   build, test, sanitizer, and launch checks are being validated through PR CI instead. No real
   global agent instructions were changed during implementation.
+
+## 2026-12-13
+
+- Reordered the metrics beside the collapsed notch to CPU, GPU, memory, disk, then fan. The
+  settings menu and the expanded System slide use the same order. Fan
+  stays off by default, and on this MacBook Pro it was turned on in the user's own preferences.
 
 ## 2026-12-12
 
