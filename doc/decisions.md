@@ -68,6 +68,12 @@
 | 2026-12-12 | Fan count, key types, and speed limits are read once per process; only current speeds are read on each sample. | It cut a fan read from about 1.5 ms to about 0.4 ms. A tool that changes a fan's minimum speed is reflected after the service restarts. Found during the build. |
 | 2026-12-13 | The notch wings, settings menu, and expanded System slide show CPU, GPU, memory, disk, then fan. | The user asked for this order, which puts the two processors together. |
 
+## Global agent and process monitoring
+
+| Date | Decision | Reason |
+| --- | --- | --- |
+| 2026-12-14 | Settings installs opt-in global instruction blocks for Codex, Claude Code and OpenCode; matched OS processes appear separately as observed work. | The owner requested machine-wide selection of both agent integrations and existing processes. Instructions preserve client configuration; observation provides visibility without claiming an unregistered process owns a resource lease. |
+
 ## Open questions
 
 - **Should releases be signed with a Developer ID and notarized?** macOS blocks the app after

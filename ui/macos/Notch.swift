@@ -401,18 +401,21 @@ private struct NotchPanel: View {
                 .font(.caption)
             }
             HStack {
-                Text("Jobs").font(.caption.weight(.semibold))
+                Text("Jobs & processes").font(.caption.weight(.semibold))
                 Spacer()
                 Text("\(system.registeredAgents) agents · \(system.pressure)")
                     .font(.caption2).foregroundStyle(.secondary)
             }
-            if system.jobs.isEmpty {
-                Text("No registered jobs")
+            if system.jobs.isEmpty && system.processes.isEmpty && system.processError == nil {
+                Text("No registered jobs or matching processes")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView {
                     LazyVStack(spacing: 10) {
+                        if !system.jobs.isEmpty {
+                            Text("Registered jobs").font(.caption2).foregroundStyle(.secondary)
+                        }
                         ForEach(system.jobs) { job in
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 3) {
@@ -428,6 +431,27 @@ private struct NotchPanel: View {
                                 }
                             }
                             .help(job.title + " — " + job.project)
+                        }
+                        if !system.processes.isEmpty {
+                            Text("Observed processes · no reservation")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        ForEach(system.processes) { process in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(process.name).font(.caption.weight(.medium)).lineLimit(1)
+                                    Text("PID \(process.pid) · Observed").font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 3) {
+                                    Text(process.cpu_percent.map { String(format: "%.0f%% CPU", $0) } ?? "Sampling CPU…")
+                                    Text(Format.bytes(process.memory_bytes))
+                                }
+                                .font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let error = system.processError {
+                            Text("Process monitoring: " + error).font(.caption2).foregroundStyle(.orange)
                         }
                     }
                 }

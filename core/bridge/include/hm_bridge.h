@@ -31,6 +31,8 @@ typedef struct {
   // UTF-8 snapshot of registered jobs and capacity, valid only for the callback
   // duration.
   const char *coordination_json;
+  // Selected OS processes, separate from registered jobs. Callback lifetime.
+  const char *processes_json;
 } hm_sample;
 
 typedef struct hm_sampler hm_sampler;
@@ -50,6 +52,15 @@ void hm_sampler_stop(hm_sampler *sampler);
 // May block on local IPC. Call off the main thread. Returns 1 on success, 0 on
 // failure.
 int hm_admissions_set_paused(int paused);
+
+// Global agent instructions and process filters. Each result is malloc-owned
+// JSON (including errors); release with hm_monitoring_free. NULL means
+// allocation failure. File operations are serialized with sampling. These never
+// start or stop processes.
+char *hm_monitoring_settings(void);
+char *hm_monitoring_set_agent(const char *id, bool enabled);
+char *hm_monitoring_set_patterns(const char *json_array);
+void hm_monitoring_free(char *json);
 
 // The copy/paste buffer. Entry kinds.
 enum

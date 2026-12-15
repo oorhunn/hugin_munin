@@ -28,7 +28,9 @@ try {
       if (command >= argc)
         throw std::runtime_error("Missing option value");
       std::string value = argv[command++];
-      if (option == "--cpu")
+      if (option == "--agent")
+        args["name"] = value;
+      else if (option == "--cpu")
         cpu = std::stod(value);
       else if (option == "--memory-mb")
         memory = std::stod(value) * 1024 * 1024;
@@ -43,7 +45,8 @@ try {
     }
     if (++command >= argc)
       throw std::runtime_error(
-          "Usage: hm-run [--cpu N] [--memory-mb N] [--estimate-seconds "
+          "Usage: hm-run [--agent NAME] [--cpu N] [--memory-mb N] "
+          "[--estimate-seconds "
           "N] [--title TEXT] [--project TEXT] -- command args...");
     hm::ensure_coordinator();
     auto call = [&](const char *tool, const hm::Json &a) {
