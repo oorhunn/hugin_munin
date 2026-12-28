@@ -4,9 +4,9 @@ What has been accomplished, newest first.
 
 ## 2026-12-28
 
-- CI asks for six macOS runners per run instead of eight. All four CI runs of the day failed because
+- CI asks for five macOS runners per run instead of eight. All four CI runs of the day failed because
   GitHub never supplied a runner for some jobs. The two sanitizer builds now share a runner, and so
-  do the Swift and clang-tidy checks. No check was removed. This makes a shortage less likely to
+  do the Swift and clang-tidy checks, and the Debug and Release builds. No check was removed. This makes a shortage less likely to
   fail a run, but cannot rule it out.
 
 - Swap now appears in the notch, in GB. The core already read it, but never passed it to the UI.

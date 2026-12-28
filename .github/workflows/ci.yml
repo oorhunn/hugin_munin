@@ -53,38 +53,49 @@ jobs:
               --extra-arg=-isysroot"$(xcrun --show-sdk-path)"
 
   build:
-    name: Build and test (${{ matrix.config }})
+    name: Build and test
     runs-on: macos-26
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        config: [Debug, Release]
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-      - name: Build
-        run: cmake --build build
-      - name: Test
+      # Release uses `build`, because the older-OS check unpacks it at the path it was built in.
+      - name: Build Release
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Test Release
         run: ctest --test-dir build --output-on-failure
-      - name: Check supported macOS metadata
+      - name: Check supported macOS metadata (Release)
         run: python3 scripts/check_macos_compatibility.py build/HuginMunin.app
-      - name: Launch the app
+      - name: Launch the Release app
         run: scripts/smoke_test.sh build/HuginMunin.app
       - name: Pack the Release build for the older-OS check
-        if: matrix.config == 'Release'
         run: scripts/package_build.sh build build-release.tar.gz
       - name: Upload the Release build
-        if: matrix.config == 'Release'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-build
           path: build-release.tar.gz
           if-no-files-found: error
           retention-days: 3
+          overwrite: true
+      - name: Build Debug
+        id: debug
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build-debug
+      - name: Test Debug
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
+        run: ctest --test-dir build-debug --output-on-failure
+      - name: Check supported macOS metadata (Debug)
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
+        run: python3 scripts/check_macos_compatibility.py build-debug/HuginMunin.app
+      - name: Launch the Debug app
+        if: ${{ !cancelled() && steps.debug.outcome == 'success' }}
+        run: scripts/smoke_test.sh build-debug/HuginMunin.app
 
   older-os:
     # GitHub retired its macOS 14 runners on 2026-11-02, so macOS 15 is the oldest hosted runner.

@@ -11,7 +11,7 @@ demand.
 | --- | --- | --- |
 | Format | `ubuntu-24.04` | Checks C++ and Objective-C++ with clang-format 23.1.4 |
 | Lint | `macos-26` | Checks tracked Swift files with pinned SwiftFormat and SwiftLint, then C++ with clang-tidy 23.1.4, and fails on any warning |
-| Build and test | `macos-26` | Builds the app and tests in Debug and Release, runs the tests, checks minimum-OS metadata, and launches the app |
+| Build and test | `macos-26` | Builds the app and tests in Release and then Debug on the same runner, runs the tests, checks minimum-OS metadata, and launches the app |
 | Run the Release build on macOS 15 | `macos-15` | Unpacks the Release build from the job above, without rebuilding it, then runs its tests, metadata check, and launch check with `scripts/downlevel_check.sh` |
 | Core and bridge coverage | `macos-26` | Runs instrumented C++/Objective-C++ tests, posts a summary and uploads HTML/JSON coverage |
 | Sanitizers | `macos-26` | Runs the tests under ASan with UBSan, then under TSan on the same runner |
