@@ -68,6 +68,16 @@ whole-core count (at least one). It renews the lease every 20 seconds, forwards 
 termination signals to the group, and releases after the command and process group exit.
 Command output remains on stdout; coordination messages go to stderr.
 
+While queued, the runner prints why, naming the job that holds the slot. It prints again when the
+reason changes and once a minute otherwise. When the wait ends it prints how long each reason lasted:
+
+```text
+Hugin & Munin: waiting for resources: another job is running ("Build" from my-project) (0s so far)
+Hugin & Munin: started after waiting 95s: another job is running ("Build" from my-project) 70s; system is settling 25s
+```
+
+The reason is checked every five seconds, so the times are approximate.
+
 These environment variables are hints: explicit job flags and arbitrary tools may ignore them.
 The runner does not cap memory, enforce GPU utilization, suspend jobs, or kill work because of
 pressure. Pressure warnings require cooperation. Processes that deliberately escape their group

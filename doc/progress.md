@@ -2,6 +2,15 @@
 
 What has been accomplished, newest first.
 
+## 2026-12-28
+
+- `hm-run` now says why it is waiting. It used to repeat "waiting for resources" with no reason. It
+  prints the reason and the job holding the slot, again when that changes or a minute passes, and a
+  summary of how long each reason lasted when the wait ends. The reason text comes from
+  `waiting_reason` in the service's job list; without it, only the job holding the slot is named.
+  All 12 CTest suites and the smoke test passed, and real waits, including an interrupted one,
+  printed their reasons. Those runs included the coordinator changes that add `waiting_reason`.
+
 ## 2026-12-14
 
 - Stopped rebuilds from asking for every permission again. The build was signed ad hoc, and macOS
