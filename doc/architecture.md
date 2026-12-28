@@ -36,6 +36,8 @@ policy, protocol, and limitations. JSON uses vendored nlohmann/json 3.12.0 (MIT 
    `F<n>Mx`), and a Mac without fans reports an empty list rather than an error. The fan count, key
    types, and speed limits are read once, so each sample reads only the current speeds.
 3. Disk is read every 60 seconds by default, because it costs far more than the other collectors.
+   Swap comes from `vm.swapusage` with each memory reading and is passed on as bytes, without a
+   percentage, because macOS changes the total as it adds and removes swap files.
 4. The bridge reads the service snapshot and converts it to `hm_sample`, including a callback-scoped JSON payload; unknown percentages are NaN.
 5. `Monitor.swift` receives it on the sampling thread and publishes it on the main actor.
 

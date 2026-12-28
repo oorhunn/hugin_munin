@@ -388,6 +388,9 @@ int main()
           "Memory percent");
   require(sample.disk_percent > 0 && sample.disk_percent <= 100,
           "Disk percent");
+  require(sample.swap_used <= sample.swap_total, "Swap sizes");
+  require(sample.swap_known != 0 || sample.swap_total == 0,
+          "Unknown swap has no size");
   std::this_thread::sleep_for(std::chrono::milliseconds(1200));
   require(received.calls == calls, "No callback after stop");
 

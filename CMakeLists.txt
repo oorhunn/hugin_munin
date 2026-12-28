@@ -126,6 +126,7 @@ if(BUILD_TESTING)
       ui/macos/Clipboard.swift
       ui/macos/ClipboardPreviewSession.swift
       ui/macos/Monitor.swift
+      ui/macos/Style.swift
     )
     target_link_libraries(swift_behavior_test PRIVATE hm_bridge)
     target_link_options(swift_behavior_test PRIVATE "SHELL:-Xlinker -no_warn_duplicate_libraries")

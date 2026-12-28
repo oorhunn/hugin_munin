@@ -277,6 +277,23 @@ void reorder(hm::Coordinator::Clock::time_point t)
   require(poll("B") == "queued", "The earlier request no longer goes first");
   require(poll("C") == "running", "The job moved to the front runs next");
 }
+void swap_sizes(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  require(!c.snapshot(t)["system"].contains("swap_used"),
+          "Swap is missing before the first memory reading");
+  hm::Sample s;
+  s.memory = hm::Memory{.total = 16ULL << 30U,
+                        .used = 8ULL << 30U,
+                        .swap_used = 1ULL << 30U,
+                        .swap_total = 4ULL << 30U};
+  s.memory_fresh = true;
+  c.observe(s, t);
+  const auto system = c.snapshot(t)["system"];
+  require(system["swap_used"] == 1ULL << 30U &&
+              system["swap_total"] == 4ULL << 30U,
+          "Swap sizes are reported in bytes");
+}
 } // namespace
 int main()
 {
@@ -368,5 +385,6 @@ int main()
   waiting(t);
   history(t);
   reorder(t);
+  swap_sizes(t);
   return 0;
 }

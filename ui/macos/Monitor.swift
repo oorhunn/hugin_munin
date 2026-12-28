@@ -99,6 +99,9 @@ struct SystemState: Sendable {
     var memoryUsed: UInt64 = 0
     var memoryTotal: UInt64 = 0
     var diskFree: UInt64 = 0
+    /// Nil until known. The total is what macOS has allocated so far, not a limit.
+    var swapUsed: UInt64?
+    var swapTotal: UInt64 = 0
     var jobs: [RegisteredJob] = []
     /// Completed and cancelled jobs, newest first.
     var finishedJobs: [RegisteredJob] = []
@@ -137,6 +140,8 @@ struct SystemState: Sendable {
         memoryUsed = sample.memory_used
         memoryTotal = sample.memory_total
         diskFree = sample.disk_free
+        swapUsed = sample.swap_known != 0 ? sample.swap_used : nil
+        swapTotal = sample.swap_total
         coreCount = sample.core_count
         gpuCoreCount = sample.gpu_core_count
         fanCount = sample.fan_count
