@@ -4,6 +4,15 @@ What has been accomplished, newest first.
 
 ## 2026-12-28
 
+- Swap now appears in the notch, in GB. The core already read it, but never passed it to the UI.
+  The expanded System slide shows the amount in use and the amount macOS has allocated, and Swap can
+  be turned on beside the collapsed notch in Settings. The collector reads the same `vm.swapusage`
+  value as `sysctl`. The memory detail is shortened to "12.4 of 16.0 GB", because six stats cut it
+  off. This replaces the percentage version on `feature/external-drive-tracking`, which will conflict
+  when merged. All 13 CTest suites and the smoke test passed, and the stats were checked in an
+  offscreen render. It needs an hm-service started from this build; an older one shows a dash.
+  Unverified: the layout on a real notch.
+
 - Merged `main` into PR #33 and resolved its conflicts with the process monitoring from PR #32. The
   notch lists registered jobs, then finished ones, then observed processes, in one scroll view, and
   queued jobs keep their drag handles. All 13 CTest suites, the 10-second smoke test, the Swift

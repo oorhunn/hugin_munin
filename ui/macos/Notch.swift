@@ -353,7 +353,8 @@ private extension NotchView {
     func wing(_ metrics: [Metric]) -> some View {
         HStack(spacing: 0) {
             ForEach(metrics) { metric in
-                WingLabel(symbol: metric.symbol, value: metric.percent(in: monitor.state))
+                WingLabel(symbol: metric.symbol, percent: metric.percent(in: monitor.state),
+                          reading: metric.reading(in: monitor.state))
                     .frame(width: NotchGeometry.metricWidth)
             }
         }
@@ -362,16 +363,18 @@ private extension NotchView {
 
 private struct WingLabel: View {
     let symbol: String
-    let value: Double?
+    let percent: Double?
+    let reading: String
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.level(value))
-            Text(Format.percent(value))
+                .foregroundStyle(Color.level(percent))
+            Text(reading)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .contentTransition(.numericText())
+                .lineLimit(1)
         }
     }
 }
@@ -470,7 +473,9 @@ private struct NotchPanel: View {
                  detail: system.gpuCoreCount == 0 ? "–" : "\(system.gpuCoreCount) cores")
             Stat(title: "Memory", percent: system.memoryPercent,
                  detail: system.memoryTotal == 0 ? "–"
-                     : "\(Format.bytes(system.memoryUsed)) of \(Format.bytes(system.memoryTotal))")
+                     : Format.usedGigabytes(system.memoryUsed, of: system.memoryTotal))
+            Stat(title: "Swap", reading: Format.gigabytes(system.swapUsed),
+                 detail: system.swapUsed == nil ? "–" : "\(Format.gigabytes(system.swapTotal)) allocated")
             Stat(title: "Disk", percent: system.diskPercent,
                  detail: system.diskPercent == nil ? "–" : "\(Format.bytes(system.diskFree)) free")
             // Macs without fans, such as the MacBook Air, have nothing to show.
@@ -708,19 +713,24 @@ private struct DiskSlide: View {
 
 private struct Stat: View {
     let title: String
-    let percent: Double?
+    var percent: Double?
+    /// Shown instead of a percentage and its meter, for a value with no fixed total.
+    var reading: String?
     let detail: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title).font(.caption).foregroundStyle(.secondary)
-                Text(Format.percent(percent))
+                Text(reading ?? Format.percent(percent))
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.level(percent))
+                    .foregroundStyle(reading == nil ? Color.level(percent) : .white)
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            Meter(percent: percent)
+            // Hidden rather than removed, so the details stay in line.
+            Meter(percent: percent).opacity(reading == nil ? 1 : 0)
             Text(detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

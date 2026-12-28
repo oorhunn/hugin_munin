@@ -57,6 +57,10 @@ struct hm_sampler {
               out.memory_used = s.value("memory_used", uint64_t{0});
               out.memory_total = s.value("memory_total", uint64_t{0});
               out.disk_free = s.value("disk_free", uint64_t{0});
+              // A service started from an older build does not report swap.
+              out.swap_known = s.contains("swap_used") ? 1 : 0;
+              out.swap_used = s.value("swap_used", uint64_t{0});
+              out.swap_total = s.value("swap_total", uint64_t{0});
             } catch (const std::exception &) {
               snapshot =
                   R"({"error":"Resource service unavailable","jobs":[]})";

@@ -26,6 +26,11 @@ typedef struct {
   // The busiest fan's place between its minimum and maximum speed.
   double fan_percent;
   uint64_t memory_used, memory_total, disk_free;
+  // The total is what the OS has allocated so far, not a limit: macOS adds swap
+  // files on demand. Both are zero without swap, so swap_known tells that apart
+  // from a missing value.
+  uint64_t swap_used, swap_total;
+  int swap_known;
   size_t core_count, gpu_core_count;
   size_t fan_count; // zero on Macs without fans
   // UTF-8 snapshot of registered jobs, recently finished jobs, and capacity,

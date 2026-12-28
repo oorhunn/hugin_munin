@@ -302,6 +302,8 @@ Json Coordinator::snapshot(Clock::time_point now, bool with_history)
     system["memory_total"] = sample_.memory->total;
     system["memory_percent"] =
         used_percent(sample_.memory->used, sample_.memory->total).value_or(0);
+    system["swap_used"] = sample_.memory->swap_used;
+    system["swap_total"] = sample_.memory->swap_total;
   }
   if (sample_.disk) {
     system["disk_free"] = sample_.disk->total - sample_.disk->used;

@@ -130,6 +130,14 @@ private struct SwiftBehaviorTests {
         require(settings.leftMetrics == [.cpu, .gpu] && settings.rightMetrics == [.memory], "CPU, GPU, memory, disk, fan order")
         settings.wingMetrics = [.fan, .cpu, .memory]
         require(settings.leftMetrics == [.cpu, .memory] && settings.rightMetrics == [.fan], "Fan sits after the others")
+        var state = SystemState()
+        require(Metric.swap.reading(in: state) == "–", "Swap is a dash until known")
+        state.swapUsed = 0
+        require(Metric.swap.reading(in: state) == "0.0 GB", "No swap in use is a real reading")
+        state.swapUsed = 512 << 20
+        require(Metric.swap.reading(in: state) == "0.5 GB", "Swap stays in GB below one")
+        state.swapUsed = 12 << 30
+        require(Metric.swap.reading(in: state) == "12 GB", "Swap from ten GB drops the decimal")
         settings.wingMetrics = [.gpu, .cpu, .memory]
         require(settings.clipboardHistoryFile == nil, "Disabled persistence has no path")
         let loaded = Settings(defaults: defaults)

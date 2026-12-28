@@ -12,6 +12,18 @@ enum Format {
         return String(format: unit >= 3 ? "%.1f %@" : "%.0f %@", value, units[unit])
     }
 
+    /// A size always in GB, such as "7.8 GB", or "12 GB" from ten up to stay short.
+    static func gigabytes(_ value: UInt64?) -> String {
+        guard let value else { return "–" }
+        let size = Double(value) / 1_073_741_824
+        return String(format: size < 9.95 ? "%.1f GB" : "%.0f GB", size)
+    }
+
+    /// Names the unit once, such as "12.4 of 16.0 GB", to fit under a narrow stat.
+    static func usedGigabytes(_ used: UInt64, of total: UInt64) -> String {
+        String(format: "%.1f of %.1f GB", Double(used) / 1_073_741_824, Double(total) / 1_073_741_824)
+    }
+
     /// A signed size, such as "+1.2 GB".
     static func change(_ value: Int64) -> String {
         guard value != 0 else { return "0 B" }

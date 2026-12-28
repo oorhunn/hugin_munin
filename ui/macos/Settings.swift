@@ -7,7 +7,7 @@ import SwiftUI
 
 /// A metric the notch can show. The declaration order is the order on screen.
 enum Metric: String, CaseIterable, Identifiable {
-    case cpu, gpu, memory, disk, fan
+    case cpu, gpu, memory, swap, disk, fan
 
     var id: Self { self }
 
@@ -15,6 +15,7 @@ enum Metric: String, CaseIterable, Identifiable {
         switch self {
         case .cpu: "CPU"
         case .memory: "Memory"
+        case .swap: "Swap"
         case .disk: "Disk"
         case .gpu: "GPU"
         case .fan: "Fan"
@@ -25,20 +26,28 @@ enum Metric: String, CaseIterable, Identifiable {
         switch self {
         case .cpu: "cpu"
         case .memory: "memorychip"
+        case .swap: "arrow.left.arrow.right"
         case .disk: "internaldrive"
         case .gpu: "display"
         case .fan: "fan"
         }
     }
 
+    /// Nil when unknown, and always for swap: macOS grows it on demand, so it has no fixed total.
     func percent(in state: SystemState) -> Double? {
         switch self {
         case .cpu: state.cpuPercent
         case .memory: state.memoryPercent
+        case .swap: nil
         case .disk: state.diskPercent
         case .gpu: state.gpuPercent
         case .fan: state.fanPercent
         }
+    }
+
+    /// The reading as text: a size for swap and a percentage for the rest.
+    func reading(in state: SystemState) -> String {
+        self == .swap ? Format.gigabytes(state.swapUsed) : Format.percent(percent(in: state))
     }
 }
 
