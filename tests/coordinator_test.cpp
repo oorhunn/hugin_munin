@@ -2,74 +2,280 @@
 #include "hm/coordinator.hpp"
 using namespace std::chrono_literals;
 namespace {
-// The project's own builds skip only the RAM-percentage limits.
-void self_builds(hm::Coordinator::Clock::time_point t)
+// RAM use and macOS warnings never block work, critical memory pressure does,
+// and CPU stops at 90%.
+void limits(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  hm::Sample s;
+  s.memory_pressure = hm::MemoryPressure::normal;
+  s.cpu_percent = 0;
+  s.core_count = 10;
+  s.memory = hm::Memory{.total = 16ULL << 30U, .used = 15ULL << 30U};
+  s.memory_fresh = true;
+  s.disk_fresh = true;
+  s.disk = hm::Disk{.total = 512ULL << 30U, .used = 100ULL << 30U};
+  auto settle = [&] {
+    for (int i = 0; i < 5; ++i)
+      c.observe(s, t);
+  };
+  auto agent =
+      c.call("register_agent", {{"name", "Agent"}, {"project", "tests"}},
+             t)["agent_token"];
+  int key = 0;
+  // Requests a lease, releases it, and returns the state it was given.
+  auto state = [&](double cpu, std::uint64_t memory) {
+    auto job = c.call("request_lease",
+                      {{"agent_token", agent},
+                       {"request_key", std::to_string(key++)},
+                       {"title", "Build"},
+                       {"cpu_cores", cpu},
+                       {"memory_bytes", memory}},
+                      t);
+    c.call("release_lease", {{"agent_token", agent}, {"job_id", job["id"]}}, t);
+    return job["state"].get<std::string>();
+  };
+  settle();
+  require(c.snapshot(t)["capacity"]["pressure"] == "normal",
+          "94% RAM is not pressure");
+  require(state(9, 20ULL << 30U) == "running",
+          "90% of cores and any RAM request are admitted");
+  bool rejected = false;
+  try {
+    state(9.5, 1ULL << 30U);
+  } catch (const std::runtime_error &) {
+    rejected = true;
+  }
+  require(rejected, "Requests above 90% of cores are rejected");
+  s.cpu_percent = 85;
+  settle();
+  require(state(0.4, 1ULL << 30U) == "running", "85% CPU leaves headroom");
+  require(state(1, 1ULL << 30U) == "queued",
+          "Measured use plus the request stays within 90%");
+  s.cpu_percent = 90;
+  settle();
+  require(c.snapshot(t)["capacity"]["pressure"] == "constrained",
+          "90% CPU constrains new work");
+  s.cpu_percent = 0;
+  s.memory_pressure = hm::MemoryPressure::warning;
+  settle();
+  require(c.snapshot(t)["capacity"]["pressure"] == "warning" &&
+              state(1, 1ULL << 30U) == "running",
+          "A macOS memory-pressure warning is reported but admits work");
+  s.memory_pressure = hm::MemoryPressure::critical;
+  settle();
+  require(c.snapshot(t)["capacity"]["pressure"] == "critical",
+          "Critical macOS memory pressure still applies");
+  require(state(1, 1ULL << 30U) == "queued", "Critical pressure holds work");
+  s.memory_pressure = hm::MemoryPressure::warning;
+  c.observe(s, t);
+  require(state(1, 1ULL << 30U) == "queued",
+          "Leaving critical for a warning still needs five samples");
+  settle();
+  require(state(1, 1ULL << 30U) == "running", "Work resumes at a warning");
+}
+// Queued jobs say what they are waiting for, and one job runs at a time even
+// under a memory warning.
+void waiting(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  hm::Sample s;
+  s.memory_pressure = hm::MemoryPressure::critical;
+  s.cpu_percent = 10;
+  s.core_count = 10;
+  s.memory = hm::Memory{.total = 16ULL << 30U, .used = 15ULL << 30U};
+  s.memory_fresh = true;
+  s.disk_fresh = true;
+  s.disk = hm::Disk{.total = 512ULL << 30U, .used = 100ULL << 30U};
+  auto agent =
+      c.call("register_agent", {{"name", "Agent"}, {"project", "tests"}},
+             t)["agent_token"];
+  auto request = [&](const char *key, double cpu) {
+    return c.call("request_lease",
+                  {{"agent_token", agent},
+                   {"request_key", key},
+                   {"title", key},
+                   {"cpu_cores", cpu},
+                   {"memory_bytes", 1ULL << 30U}},
+                  t);
+  };
+  auto reason = [&](std::size_t job) {
+    return c.snapshot(t)["jobs"][job].value("waiting_reason", "");
+  };
+  request("first", 9);
+  request("second", 1);
+  require(reason(0) == "system readings unavailable", "No sample yet");
+  c.observe(s, t);
+  require(reason(0) == "critical memory pressure", "Critical memory reason");
+  s.memory_pressure = hm::MemoryPressure::warning;
+  s.cpu_percent = 92;
+  c.observe(s, t);
+  require(reason(0) == "high CPU use", "CPU reason");
+  s.cpu_percent = 20;
+  c.observe(s, t);
+  require(reason(0) == "system is settling", "Recovery reason");
+  for (int i = 0; i < 4; ++i)
+    c.observe(s, t);
+  require(reason(0) == "not enough free CPU", "Budget reason");
+  require(reason(1) == "earlier jobs go first", "Queue order reason");
+  c.call("set_admissions_paused", {{"paused", true}}, t);
+  require(reason(0) == "new jobs are paused", "Paused reason");
+  c.call("set_admissions_paused", {{"paused", false}}, t);
+  s.cpu_percent = 0;
+  c.observe(s, t);
+  require(reason(0) == "starting soon", "Nothing left to wait for");
+  auto first = request("first", 9);
+  require(first["state"] == "running" &&
+              request("second", 1)["state"] == "queued",
+          "A warning admits one job at a time");
+  require(reason(0).empty() && reason(1) == "another job is running",
+          "Only queued jobs have a reason");
+  const auto second = request("second", 1);
+  require(!first.contains("waiting_reason") &&
+              second["waiting_reason"] == "another job is running" &&
+              c.call("get_request",
+                     {{"agent_token", agent}, {"job_id", second["id"]}},
+                     t)["waiting_reason"] == "another job is running",
+          "The waiting agent is told the reason too");
+  require(c.call("heartbeat", {{"agent_token", agent}, {"job_id", first["id"]}},
+                 t)["action"] == "continue",
+          "A job admitted under a warning is not told to yield");
+  c.observe(s, t + 91s);
+  c.call("request_lease",
+         {{"agent_token", agent},
+          {"request_key", "third"},
+          {"title", "third"},
+          {"cpu_cores", 1},
+          {"memory_bytes", 1ULL << 30U}},
+         t + 91s);
+  require(c.snapshot(t + 91s)["jobs"][1]["waiting_reason"] ==
+              "an unresponsive job holds the slot",
+          "Orphan reason");
+}
+// Finished jobs keep their run time and agent after the agent is forgotten.
+void history(hm::Coordinator::Clock::time_point t)
 {
   hm::Coordinator c;
   hm::Sample s;
   s.memory_pressure = hm::MemoryPressure::normal;
   s.cpu_percent = 10;
   s.core_count = 10;
-  s.memory = hm::Memory{.total = 16ULL << 30U, .used = 14ULL << 30U};
+  s.memory = hm::Memory{.total = 32ULL << 30U, .used = 8ULL << 30U};
   s.memory_fresh = true;
   s.disk_fresh = true;
   s.disk = hm::Disk{.total = 512ULL << 30U, .used = 100ULL << 30U};
   for (int i = 0; i < 5; ++i)
     c.observe(s, t);
-  require(c.snapshot(t)["capacity"]["pressure"] == "constrained",
-          "88% RAM constrains other work");
-  auto other =
-      c.call("register_agent", {{"name", "Other"}, {"project", "tests"}},
+  auto agent =
+      c.call("register_agent", {{"name", "Agent"}, {"project", "tests"}},
              t)["agent_token"];
-  auto own = c.call(
-      "register_agent",
-      {{"name", "hm-run"}, {"project", std::string(hm::self_build_project)}},
-      t)["agent_token"];
-  hm::Json req = {{"agent_token", other},
-                  {"request_key", "build"},
-                  {"title", "Build"},
-                  {"cpu_cores", 2},
-                  {"memory_bytes", 4ULL << 30U}};
-  auto queued = c.call("request_lease", req, t);
-  require(queued["state"] == "queued", "Other projects wait at 88% RAM");
-  c.call("release_lease", {{"agent_token", other}, {"job_id", queued["id"]}},
-         t);
-  req["agent_token"] = own;
-  auto build = c.call("request_lease", req, t);
-  require(build["state"] == "running",
-          "The project's own build runs at 88% RAM, beyond the usage headroom");
-  require(c.call("heartbeat", {{"agent_token", own}, {"job_id", build["id"]}},
-                 t)["action"] == "continue",
-          "The own build is not asked to yield for RAM percentage");
-  s.memory->used = 15ULL << 30U;
-  c.observe(s, t + 1s);
-  require(c.call("heartbeat", {{"agent_token", own}, {"job_id", build["id"]}},
-                 t + 1s)["action"] == "yield_when_safe",
-          "Critical RAM still asks the own build to yield");
-  c.call("release_lease", {{"agent_token", own}, {"job_id", build["id"]}},
-         t + 1s);
-  req["request_key"] = "critical";
-  auto blocked = c.call("request_lease", req, t + 1s);
-  require(blocked["state"] == "queued", "Critical RAM blocks own builds");
-  c.call("release_lease", {{"agent_token", own}, {"job_id", blocked["id"]}},
-         t + 1s);
-  s.memory->used = 14ULL << 30U;
-  s.memory_pressure = hm::MemoryPressure::warning;
-  for (int i = 0; i < 5; ++i)
-    c.observe(s, t + 2s);
-  req["request_key"] = "warning";
-  blocked = c.call("request_lease", req, t + 2s);
-  require(blocked["state"] == "queued",
-          "macOS memory-pressure warnings block own builds");
-  c.call("release_lease", {{"agent_token", own}, {"job_id", blocked["id"]}},
-         t + 2s);
+  hm::Json req = {{"agent_token", agent},
+                  {"request_key", "first"},
+                  {"title", "First"},
+                  {"cpu_cores", 1},
+                  {"memory_bytes", 1ULL << 30U}};
+  auto first = c.call("request_lease", req, t);
+  req["request_key"] = "second";
+  req["title"] = "Second";
+  c.call("request_lease", req, t);
+  require(c.snapshot(t, true)["history"].empty(),
+          "Running and queued jobs are not history");
+  const hm::Json release = {{"agent_token", agent}, {"job_id", first["id"]}};
+  c.call("release_lease", release, t + 40s);
+  c.call("release_lease", release, t + 45s);
+  c.call("unregister_agent", {{"agent_token", agent}}, t + 50s);
+  auto snap = c.call("get_capacity", {{"include_history", true}}, t + 1000s);
+  require(snap["registered_agents"] == 0 && snap["jobs"].empty(),
+          "The agent is forgotten and nothing is active");
+  auto finished = snap["history"];
+  require(finished.size() == 2 && finished[0]["title"] == "Second" &&
+              finished[1]["title"] == "First",
+          "History lists the most recently finished job first");
+  require(finished[0]["state"] == "cancelled" &&
+              finished[0]["elapsed_seconds"] == 0,
+          "A job cancelled in the queue never ran");
+  require(finished[1]["state"] == "completed" &&
+              finished[1]["elapsed_seconds"] == 40 &&
+              finished[1]["finished_seconds_ago"] == 960,
+          "Run time stops at the first release");
+  require(finished[1]["agent_name"] == "Agent" &&
+              finished[1]["project"] == "tests",
+          "History keeps the agent's name and project");
+  require(!c.call("list_jobs", hm::Json::object(), t).contains("history"),
+          "Agents do not receive history unless they ask");
+  agent = c.call("register_agent", {{"name", "Busy"}, {"project", "tests"}},
+                 t + 1000s)["agent_token"];
+  req["agent_token"] = agent;
+  for (int i = 0; i < 25; ++i) {
+    req["request_key"] = std::to_string(i);
+    auto job = c.call("request_lease", req, t + 1000s);
+    c.call("release_lease", {{"agent_token", agent}, {"job_id", job["id"]}},
+           t + 1000s);
+  }
+  require(c.snapshot(t + 1000s, true)["history"].size() == 20,
+          "History is limited to the most recent jobs");
+}
+// Moving a queued job changes which one is admitted next.
+void reorder(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  hm::Sample s;
   s.memory_pressure = hm::MemoryPressure::normal;
-  s.cpu_percent = 85;
+  s.cpu_percent = 10;
+  s.core_count = 10;
+  s.memory = hm::Memory{.total = 32ULL << 30U, .used = 8ULL << 30U};
+  s.memory_fresh = true;
+  s.disk_fresh = true;
+  s.disk = hm::Disk{.total = 512ULL << 30U, .used = 100ULL << 30U};
   for (int i = 0; i < 5; ++i)
-    c.observe(s, t + 3s);
-  req["request_key"] = "cpu";
-  blocked = c.call("request_lease", req, t + 3s);
-  require(blocked["state"] == "queued", "The CPU limit still holds own builds");
+    c.observe(s, t);
+  auto agent =
+      c.call("register_agent", {{"name", "Agent"}, {"project", "tests"}},
+             t)["agent_token"];
+  std::map<std::string, std::string> ids;
+  for (const std::string name : {"A", "B", "C", "D"})
+    ids[name] = c.call("request_lease",
+                       {{"agent_token", agent},
+                        {"request_key", name},
+                        {"title", name},
+                        {"cpu_cores", 1},
+                        {"memory_bytes", 1ULL << 30U}},
+                       t)["id"];
+  auto order = [&] {
+    std::string out;
+    for (const auto &job : c.snapshot(t)["jobs"])
+      out += job["title"].get<std::string>();
+    return out;
+  };
+  auto rejects = [&](const hm::Json &arguments) {
+    try {
+      c.call("move_job", arguments, t);
+    } catch (const std::runtime_error &) {
+      return true;
+    }
+    return false;
+  };
+  c.call("move_job", {{"job_id", ids["D"]}, {"before_job_id", ids["B"]}}, t);
+  require(order() == "ADBC", "A job moves up to the front of the queue");
+  c.call("move_job", {{"job_id", ids["D"]}, {"before_job_id", ids["C"]}}, t);
+  require(order() == "ABDC", "A job moves down");
+  c.call("move_job", {{"job_id", ids["B"]}}, t);
+  require(order() == "ADCB", "Without a target a job moves to the end");
+  c.call("move_job", {{"job_id", ids["C"]}, {"before_job_id", ids["C"]}}, t);
+  require(order() == "ADCB", "Moving a job ahead of itself changes nothing");
+  c.call("move_job", {{"job_id", ids["C"]}, {"before_job_id", ids["A"]}}, t);
+  require(order() == "ACDB", "A queued job stays behind the running one");
+  require(rejects({{"job_id", ids["A"]}}), "Running jobs cannot be moved");
+  require(rejects({{"job_id", ids["B"]}, {"before_job_id", "gone"}}) &&
+              rejects({{"job_id", "gone"}}) && order() == "ACDB",
+          "Unknown jobs are rejected without changing the order");
+  c.call("release_lease", {{"agent_token", agent}, {"job_id", ids["A"]}}, t);
+  auto poll = [&](const char *name) {
+    return c.call("get_request",
+                  {{"agent_token", agent}, {"job_id", ids[name]}}, t)["state"];
+  };
+  require(poll("B") == "queued", "The earlier request no longer goes first");
+  require(poll("C") == "running", "The job moved to the front runs next");
 }
 } // namespace
 int main()
@@ -158,6 +364,9 @@ int main()
   c.observe(s, t + 109s);
   require(c.snapshot(t + 109s)["capacity"]["pressure"] == "critical",
           "Recovery hysteresis");
-  self_builds(t);
+  limits(t);
+  waiting(t);
+  history(t);
+  reorder(t);
   return 0;
 }

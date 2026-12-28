@@ -6,12 +6,52 @@ What has been accomplished, newest first.
 
 - `hm-run` now says why it is waiting. It used to repeat "waiting for resources" with no reason. It
   prints the reason and the job holding the slot, again when that changes or a minute passes, and a
-  summary of how long each reason lasted when the wait ends. The reason text comes from
-  `waiting_reason` in the service's job list; without it, only the job holding the slot is named.
-  All 12 CTest suites and the smoke test passed, and real waits, including an interrupted one,
-  printed their reasons. Those runs included the coordinator changes that add `waiting_reason`.
+  summary of how long each reason lasted when the wait ends. The coordinator also returns
+  `waiting_reason` in `request_lease` and `get_request` replies, for MCP agents. All 12 CTest suites
+  and the smoke test passed, and real waits, including an interrupted one, printed their reasons.
+  The `hm-run` messages need no service restart, but the MCP replies carry the reason only once a
+  running hm-service is restarted. That restart was left until the
+  queue was empty and done later the same day.
+
+- Fixed the queue never moving. macOS had been reporting a memory-pressure warning continuously, and
+  the coordinator blocked all work during one. A warning now admits one job at a time, and critical
+  memory pressure or CPU at 90% still blocks. In the notch, running jobs show a spinner and green
+  text, and queued jobs say what they wait for, using the new `waiting_reason` in job snapshots. The
+  row drag state moved from `@State`, which this toolchain cannot compile, into `NotchState`.
+  Built and tested once outside the queue with the owner's approval, then restarted `hm-service`,
+  which ended the jobs that were waiting. All 12 CTest suites and the smoke test passed, and live
+  jobs ran in turn under a real warning. Unverified: the new row's appearance on the notch.
+
+- Queued jobs can be reordered in the notch by dragging them, and every job now has a border: green
+  for running, orange for unresponsive, slate otherwise. The new order is the order the coordinator
+  admits jobs in. Tests cover the reordering in the core and the drag arithmetic in Swift. Unverified:
+  the drag itself with a real pointer on the notch. An hm-service that is already running needs a
+  restart before it accepts moves; until then a dragged job returns to its old place.
+
+- Removed the coordinator's RAM-percentage limits and raised its CPU limit to 90%, at the owner's
+  request. RAM requests of any size are admitted, for every project, so the `hugin_munin`
+  exemption was removed. `coordinator_test` covers the new limits.
+
+- Added job history to the notch. Finished jobs stay in the Jobs list below the active ones, dimmed,
+  with their run time and how long ago they ended. The coordinator records when each job finished and
+  keeps its agent and project names, which were lost once the agent unregistered, and its elapsed
+  time now stops at release. Agents reading capacity do not receive the history. An hm-service that
+  is already running keeps its old code, so history appears only after that service is restarted.
+  All 12 CTest suites passed, the app stayed running for the 10-second smoke test, and an offscreen
+  render of the expanded panel was checked. Unverified: the panel on a real notch.
 
 ## 2026-12-14
+
+- Added a reusable Hugin & Munin agent skill and a managed repository instruction template
+  for `AGENTS.md` and `CLAUDE.md`. It requires registration for heavy local tasks through
+  `hm-run` or a heartbeating MCP client and explains the limits of instruction-based
+  compliance. No command hook or automatic installer was added; no runtime code changed.
+
+- Investigated why a running backtest was absent from the notch Jobs list. The live process
+  tree showed a directly launched `research.last9m.sweep screen` command with six busy Python
+  workers. Confirmed in the bridge and Swift sources that the panel displays coordination
+  registrations rather than enumerating OS processes. Documented this visibility limit and
+  how to register future runs with `hm-run`. No runtime code changed or tests run.
 
 - Stopped rebuilds from asking for every permission again. The build was signed ad hoc, and macOS
   tied each grant to that build's hash (`designated => cdhash …`). The new

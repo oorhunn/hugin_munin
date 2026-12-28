@@ -11,11 +11,65 @@ struct RegisteredJob: Decodable, Identifiable, Sendable {
     let remaining_seconds: Double?
     let estimated_duration_seconds: Double?
     let overdue: Bool
+    // Missing from a service started before job history existed.
+    let elapsed_seconds: Double?
+    let finished_seconds_ago: Double?
+    /// Why a queued job has not started. An older service does not say.
+    var waiting_reason: String?
+
+    /// Only waiting jobs have an order to change.
+    var isQueued: Bool { state == "queued" }
+}
+
+/// A drag of one queued job. It keeps the list as it was when the drag began, so a new sample
+/// cannot move rows under the pointer.
+struct JobDrag {
+    let jobs: [RegisteredJob]
+    let source: Int
+    private let queue: ClosedRange<Int>
+    private(set) var target: Int
+    private(set) var offset: CGFloat = 0
+
+    /// Nil when the job is not waiting.
+    init?(_ id: String, in jobs: [RegisteredJob]) {
+        guard let source = jobs.firstIndex(where: { $0.id == id }), jobs[source].isQueued,
+              let first = jobs.firstIndex(where: \.isQueued),
+              let last = jobs.lastIndex(where: \.isQueued) else { return nil }
+        self.jobs = jobs
+        self.source = source
+        queue = first...last
+        target = source
+    }
+
+    /// Follows the pointer, stopping at the ends of the queue. `pitch` is the distance between rows.
+    mutating func move(by distance: CGFloat, pitch: CGFloat) {
+        offset = min(max(distance, CGFloat(queue.lowerBound - source) * pitch),
+                     CGFloat(queue.upperBound - source) * pitch)
+        target = source + Int((offset / pitch).rounded())
+    }
+
+    /// How far the row at `index` moves to show where the dragged one would land.
+    func offset(at index: Int, pitch: CGFloat) -> CGFloat {
+        if index == source { return offset }
+        if index > source, index <= target { return -pitch }
+        if index < source, index >= target { return pitch }
+        return 0
+    }
+
+    var reordered: [RegisteredJob] {
+        var result = jobs
+        result.insert(result.remove(at: source), at: target)
+        return result
+    }
+
+    /// The queued job that follows the dragged one in the new order, or nil at the end.
+    var nextID: String? { target < queue.upperBound ? reordered[target + 1].id : nil }
 }
 
 private struct CoordinationSnapshot: Decodable {
     struct Capacity: Decodable { let pressure: String; let paused: Bool? }
     let jobs: [RegisteredJob]
+    let history: [RegisteredJob]?
     let capacity: Capacity?
     let registered_agents: Int?
     let error: String?
@@ -33,6 +87,8 @@ struct SystemState: Sendable {
     var memoryTotal: UInt64 = 0
     var diskFree: UInt64 = 0
     var jobs: [RegisteredJob] = []
+    /// Completed and cancelled jobs, newest first.
+    var finishedJobs: [RegisteredJob] = []
     var pressure = "Connecting"
     var admissionsPaused = false
     var registeredAgents = 0
@@ -48,6 +104,7 @@ struct SystemState: Sendable {
            let snapshot = try? JSONDecoder().decode(CoordinationSnapshot.self, from: data) {
             admissionsPaused = snapshot.capacity?.paused ?? false
             jobs = snapshot.jobs
+            finishedJobs = snapshot.history ?? []
             pressure = snapshot.error ?? snapshot.capacity?.pressure ?? "unknown"
             registeredAgents = snapshot.registered_agents ?? 0
         }
@@ -90,6 +147,16 @@ final class Monitor {
 
     func setAdmissionsPaused(_ paused: Bool) {
         Task.detached { _ = hm_admissions_set_paused(paused ? 1 : 0) }
+    }
+
+    /// Shows the new order at once. The next sample replaces it with the service's order, which is
+    /// the old one if the move failed.
+    func moveJob(_ drag: JobDrag) {
+        guard drag.target != drag.source else { return }
+        let id = drag.jobs[drag.source].id
+        let next = drag.nextID
+        state.jobs = drag.reordered
+        Task.detached { _ = hm_job_move(id, next) }
     }
 
     func setInterval(_ interval: Double) {

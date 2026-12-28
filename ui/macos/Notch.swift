@@ -71,7 +71,14 @@ enum NotchPage: String, CaseIterable, Identifiable {
 @MainActor @Observable
 final class NotchState {
     var expanded = false
-    var dragging = false
+    var dragging = false {
+        didSet { if oldValue, !dragging { onDragEnd?() } }
+    }
+
+    /// The queued job being moved in the jobs list.
+    var jobDrag: JobDrag?
+
+    @ObservationIgnored var onDragEnd: (() -> Void)?
     let shelf = FileShelf()
     var geometry: NotchGeometry
     var page = NotchPage.system
@@ -123,6 +130,7 @@ final class NotchController {
         catcher.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.01).cgColor
         trigger.contentView = catcher
 
+        state.onDragEnd = { [weak self] in self?.dragEnded() }
         state.shelf.onChange = { [weak self] in self?.layout() }
 
         let hosting = ShelfDropHosting(rootView: AnyView(NotchView(monitor: monitor, disk: disk, settings: settings,
@@ -209,6 +217,11 @@ final class NotchController {
         panel.setFrame(state.geometry.rect(size), display: true)
         let collapsed = state.geometry.collapsedSize(wingMetrics: settings.leftMetrics.count)
         trigger.setFrame(state.geometry.rect(collapsed), display: false)
+    }
+
+    /// The pointer's exit is ignored during a drag, so check for it when the drag ends.
+    private func dragEnded() {
+        if !panel.frame.contains(NSEvent.mouseLocation) { scheduleCollapse() }
     }
 
     private func scheduleCollapse() {
@@ -304,7 +317,8 @@ struct NotchView: View {
                             // adapting the isolated bound method to a Boolean callback.
                             NotchPanel(system: monitor.state, disk: disk, state: state,
                                        openSettings: openSettings, openDisk: openDisk,
-                                       setPaused: { monitor.setAdmissionsPaused($0) })
+                                       setPaused: { monitor.setAdmissionsPaused($0) },
+                                       moveJob: { monitor.moveJob($0) })
                             if !state.shelf.urls.isEmpty {
                                 FileShelfView(state: state)
                             }
@@ -373,6 +387,7 @@ private struct NotchPanel: View {
     let openSettings: () -> Void
     let openDisk: () -> Void
     let setPaused: (Bool) -> Void
+    let moveJob: (JobDrag) -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -406,31 +421,12 @@ private struct NotchPanel: View {
                 Text("\(system.registeredAgents) agents · \(system.pressure)")
                     .font(.caption2).foregroundStyle(.secondary)
             }
-            if system.jobs.isEmpty {
+            if system.jobs.isEmpty, system.finishedJobs.isEmpty {
                 Text("No registered jobs")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(system.jobs) { job in
-                            HStack(alignment: .top) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(job.title).font(.caption.weight(.medium)).lineLimit(1)
-                                    Text("\(job.agent_name) · \(job.project)")
-                                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 3) {
-                                    Text(job.state.capitalized).font(.caption2)
-                                        .foregroundStyle(job.state == "unresponsive" ? .orange : .secondary)
-                                    Text(estimate(job)).font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                            .help(job.title + " — " + job.project)
-                        }
-                    }
-                }
+                JobsList(system: system, state: state, moveJob: moveJob)
             }
             HStack {
                 Text("Estimates supplied by apps").font(.caption2).foregroundStyle(.secondary)
@@ -451,16 +447,6 @@ private struct NotchPanel: View {
             .buttonStyle(.notch)
         }
         .padding(.top, NotchGeometry.slideTop)
-    }
-
-    private func estimate(_ job: RegisteredJob) -> String {
-        if job.state == "unresponsive" { return "Heartbeat overdue" }
-        if job.overdue { return "Estimate exceeded" }
-        let seconds = job.state == "queued" ? job.estimated_duration_seconds : job.remaining_seconds
-        guard let seconds else { return "No estimate" }
-        let minutes = max(1, Int(ceil(seconds / 60)))
-        let duration = minutes < 60 ? "~\(minutes)m" : "~\(minutes / 60)h \(minutes % 60)m"
-        return job.state == "queued" ? "\(duration) duration · waiting" : "\(duration) left"
     }
 
     private var pageIndex: CGFloat {
@@ -507,6 +493,139 @@ private struct NotchPanel: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
+    }
+}
+
+/// Active jobs, then finished ones. Dragging a queued job changes the order the queue runs in.
+private struct JobsList: View {
+    private static let spacing: CGFloat = 6
+    private static let pitch = JobRow.height + spacing
+
+    let system: SystemState
+    let state: NotchState
+    let moveJob: (JobDrag) -> Void
+    private var drag: JobDrag? {
+        get { state.jobDrag }
+        nonmutating set { state.jobDrag = newValue }
+    }
+
+    var body: some View {
+        let jobs = drag?.jobs ?? system.jobs
+        let canReorder = jobs.count(where: \.isQueued) > 1
+        ScrollView {
+            // Not lazy, so scrolling cannot unload the row that owns a drag.
+            VStack(spacing: Self.spacing) {
+                ForEach(Array(jobs.enumerated()), id: \.element.id) { index, job in
+                    let movable = canReorder && job.isQueued
+                    JobRow(job: job, movable: movable, lifted: drag?.source == index)
+                        .offset(y: drag?.offset(at: index, pitch: Self.pitch) ?? 0)
+                        .animation(drag?.source == index ? nil : .easeOut(duration: 0.15), value: drag?.target)
+                        .zIndex(drag?.source == index ? 1 : 0)
+                        .gesture(reorder(job), including: movable ? .all : .subviews)
+                }
+                ForEach(system.finishedJobs) { JobRow(job: $0).opacity(0.4) }
+            }
+        }
+        .onDisappear { endDrag() }
+    }
+
+    /// Measured in global space, because the row itself moves with the pointer.
+    private func reorder(_ job: RegisteredJob) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { value in
+                if drag == nil {
+                    drag = JobDrag(job.id, in: system.jobs)
+                    state.dragging = drag != nil
+                }
+                drag?.move(by: value.translation.height, pitch: Self.pitch)
+            }
+            .onEnded { _ in
+                if let drag { moveJob(drag) }
+                endDrag()
+            }
+    }
+
+    private func endDrag() {
+        guard drag != nil else { return }
+        drag = nil
+        state.dragging = false
+    }
+}
+
+/// One bordered entry of the jobs list. The list dims finished jobs, which show how long they ran.
+private struct JobRow: View {
+    /// Fixed, so that a drag can tell which row it is over.
+    static let height: CGFloat = 42
+
+    let job: RegisteredJob
+    var movable = false
+    var lifted = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if movable {
+                Image(systemName: "line.3.horizontal").font(.caption2).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(job.title).font(.caption.weight(.medium)).lineLimit(1)
+                Text("\(job.agent_name) · \(job.project)")
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                HStack(spacing: 4) {
+                    if job.state == "running" {
+                        ProgressView().controlSize(.mini)
+                    }
+                    Text(job.state.capitalized)
+                        .font(job.state == "running" ? .caption2.weight(.semibold) : .caption2)
+                        .foregroundStyle(stateColor)
+                }
+                Text(timing).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: Self.height)
+        // Opaque, so a lifted row hides the ones it passes over.
+        .background(Color(white: lifted ? 0.2 : 0.08), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8)
+            .strokeBorder(border.opacity(lifted ? 1 : 0.6), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .help(job.title + " — " + job.project + (movable ? "\nDrag to change the queue order" : ""))
+    }
+
+    private var border: Color {
+        switch job.state {
+        case "running": .notchActive
+        case "unresponsive": .orange
+        default: .notchSlate
+        }
+    }
+
+    private var stateColor: Color {
+        switch job.state {
+        case "running": .notchActive
+        case "unresponsive": .orange
+        default: .secondary
+        }
+    }
+
+    private var timing: String {
+        if let ago = job.finished_seconds_ago {
+            let when = ago < 60 ? "just now" : "\(Format.duration(ago)) ago"
+            // A cancelled job never started, so it has no run time.
+            guard job.state == "completed", let ran = job.elapsed_seconds else { return when }
+            return "Ran \(Format.duration(ran)) · \(when)"
+        }
+        if job.state == "unresponsive" { return "Heartbeat overdue" }
+        if job.overdue { return "Estimate exceeded" }
+        let seconds = job.state == "queued" ? job.estimated_duration_seconds : job.remaining_seconds
+        let waiting = job.waiting_reason.map { "Waiting: \($0)" }
+        guard let seconds else { return waiting ?? "No estimate" }
+        let minutes = max(1, Int(ceil(seconds / 60)))
+        let duration = minutes < 60 ? "~\(minutes)m" : "~\(minutes / 60)h \(minutes % 60)m"
+        return job.state == "queued" ? "\(duration) duration · \(waiting ?? "waiting")" : "\(duration) left"
     }
 }
 

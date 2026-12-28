@@ -28,8 +28,8 @@ typedef struct {
   uint64_t memory_used, memory_total, disk_free;
   size_t core_count, gpu_core_count;
   size_t fan_count; // zero on Macs without fans
-  // UTF-8 snapshot of registered jobs and capacity, valid only for the callback
-  // duration.
+  // UTF-8 snapshot of registered jobs, recently finished jobs, and capacity,
+  // valid only for the callback duration.
   const char *coordination_json;
 } hm_sample;
 
@@ -50,6 +50,9 @@ void hm_sampler_stop(hm_sampler *sampler);
 // May block on local IPC. Call off the main thread. Returns 1 on success, 0 on
 // failure.
 int hm_admissions_set_paused(int paused);
+// Moves a queued job ahead of `before_job_id`, or to the end of the queue when
+// that is NULL. Blocks and returns like hm_admissions_set_paused.
+int hm_job_move(const char *job_id, const char *before_job_id);
 
 // The copy/paste buffer. Entry kinds.
 enum
