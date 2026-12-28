@@ -1,5 +1,6 @@
 #include "hm/coordinator.hpp"
 #include <array>
+#include <csignal>
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
@@ -151,6 +152,10 @@ void ensure_coordinator()
   }
   throw std::runtime_error("Resource service did not become ready");
 }
+bool process_group_alive(std::int64_t group)
+{
+  return kill(static_cast<pid_t>(-group), 0) == 0 || errno != ESRCH;
+}
 int run_coordinator_service()
 {
   auto path = socket_path();
@@ -165,7 +170,7 @@ int run_coordinator_service()
   if (bind(server.n, reinterpret_cast<sockaddr *>(&a), sizeof(a)) ||
       chmod(path.c_str(), 0600) || listen(server.n, 16))
     return 1;
-  Coordinator core;
+  Coordinator core(process_group_alive);
   std::mutex mutex;
   Sampler sampler([&](const Sample &s) {
     const std::scoped_lock guard(mutex);

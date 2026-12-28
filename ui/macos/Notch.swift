@@ -318,7 +318,9 @@ struct NotchView: View {
                             NotchPanel(system: monitor.state, disk: disk, state: state,
                                        openSettings: openSettings, openDisk: openDisk,
                                        setPaused: { monitor.setAdmissionsPaused($0) },
-                                       moveJob: { monitor.moveJob($0) })
+                                       setLimits: { monitor.setLimitsEnabled($0) },
+                                       moveJob: { monitor.moveJob($0) },
+                                       releaseJob: { monitor.releaseStuckJob($0) })
                             if !state.shelf.urls.isEmpty {
                                 FileShelfView(state: state)
                             }
@@ -390,7 +392,9 @@ private struct NotchPanel: View {
     let openSettings: () -> Void
     let openDisk: () -> Void
     let setPaused: (Bool) -> Void
+    let setLimits: (Bool) -> Void
     let moveJob: (JobDrag) -> Void
+    let releaseJob: (String) -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -430,11 +434,17 @@ private struct NotchPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                JobsList(system: system, state: state, moveJob: moveJob)
+                JobsList(system: system, state: state, moveJob: moveJob, releaseJob: releaseJob)
             }
             HStack {
                 Text("Estimates supplied by apps").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
+                if let limited = system.limitsEnabled {
+                    Button(limited ? "Disable limits" : "Enable limits") { setLimits(!limited) }
+                        .buttonStyle(.notch(limited ? .notchSlate : .orange))
+                        .help(limited ? "Lets every queued job start at once, whatever the CPU and memory load."
+                            : "Goes back to one job at a time, within the CPU, memory, disk, and GPU limits.")
+                }
             }
             HStack(spacing: 8) {
                 Button("Settings", action: openSettings)
@@ -510,6 +520,7 @@ private struct JobsList: View {
     let system: SystemState
     let state: NotchState
     let moveJob: (JobDrag) -> Void
+    let releaseJob: (String) -> Void
     private var drag: JobDrag? {
         get { state.jobDrag }
         nonmutating set { state.jobDrag = newValue }
@@ -526,7 +537,7 @@ private struct JobsList: View {
                 }
                 ForEach(Array(jobs.enumerated()), id: \.element.id) { index, job in
                     let movable = canReorder && job.isQueued
-                    JobRow(job: job, movable: movable, lifted: drag?.source == index)
+                    JobRow(job: job, movable: movable, lifted: drag?.source == index, release: releaseJob)
                         .offset(y: drag?.offset(at: index, pitch: Self.pitch) ?? 0)
                         .animation(drag?.source == index ? nil : .easeOut(duration: 0.15), value: drag?.target)
                         .zIndex(drag?.source == index ? 1 : 0)
@@ -577,6 +588,7 @@ private struct JobRow: View {
     let job: RegisteredJob
     var movable = false
     var lifted = false
+    var release: ((String) -> Void)?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -600,6 +612,11 @@ private struct JobRow: View {
                         .foregroundStyle(stateColor)
                 }
                 Text(timing).font(.caption2).foregroundStyle(.secondary)
+            }
+            if job.state == "unresponsive", let release {
+                Button("Release") { release(job.id) }
+                    .buttonStyle(.notch(.orange))
+                    .help("Lets the next job start. This does not stop the command if it is still running.")
             }
         }
         .padding(.horizontal, 10)
@@ -631,7 +648,7 @@ private struct JobRow: View {
     private var timing: String {
         if let ago = job.finished_seconds_ago {
             let when = ago < 60 ? "just now" : "\(Format.duration(ago)) ago"
-            // A cancelled job never started, so it has no run time.
+            // A cancelled job never started, and an abandoned one ended at an unknown time.
             guard job.state == "completed", let ran = job.elapsed_seconds else { return when }
             return "Ran \(Format.duration(ran)) · \(when)"
         }

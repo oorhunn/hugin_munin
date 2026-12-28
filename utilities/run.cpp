@@ -194,7 +194,12 @@ try {
     setpriority(PRIO_PROCESS, child, 10);
     int status = 0;
     bool exited = false;
-    auto heartbeat = std::chrono::steady_clock::now();
+    // Lets the service free the slot if this runner is killed. Sent with every
+    // heartbeat, starting at once.
+    auto beat = lease;
+    beat["process_group"] = child;
+    auto heartbeat =
+        std::chrono::steady_clock::now() - std::chrono::seconds(20);
     while (true) {
       if (interrupted) {
         kill(-child, interrupted);
@@ -210,7 +215,7 @@ try {
       if (std::chrono::steady_clock::now() - heartbeat >=
           std::chrono::seconds(20)) {
         try {
-          auto response = call("heartbeat", lease);
+          auto response = call("heartbeat", beat);
           if (response.value("action", "") == "yield_when_safe")
             std::cerr << "Hugin & Munin: system pressure; finish or reduce "
                          "work when safe\n";

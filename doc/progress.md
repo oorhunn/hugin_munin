@@ -4,6 +4,12 @@ What has been accomplished, newest first.
 
 ## 2026-12-28
 
+- Added a Disable limits button to the notch. While limits are off, every queued job starts when its
+  owner next asks, whatever the CPU, memory pressure, disk, GPU, or other jobs. The button turns
+  orange until limits are enabled again. All 13 CTest suites and the smoke test passed, and the panel
+  was checked in an offscreen render. It needs an hm-service started from this build; the button is
+  hidden with an older one. Unverified: clicking it on a real notch.
+
 - Swap now appears in the notch, in GB. The core already read it, but never passed it to the UI.
   The expanded System slide shows the amount in use and the amount macOS has allocated, and Swap can
   be turned on beside the collapsed notch in Settings. The collector reads the same `vm.swapusage`
@@ -12,6 +18,14 @@ What has been accomplished, newest first.
   when merged. All 13 CTest suites and the smoke test passed, and the stats were checked in an
   offscreen render. It needs an hm-service started from this build; an older one shows a dash.
   Unverified: the layout on a real notch.
+
+- Stuck jobs no longer block the queue until the service restarts. `hm-run` reports its command's
+  process group, and once heartbeats stop and that group is gone, the service frees the slot and
+  lists the job as abandoned. Unresponsive jobs in the notch have a Release button for the rest, such
+  as MCP jobs. Both need an hm-service started from this build. All 13 CTest suites, clang-tidy, and the
+  smoke test passed. With a private copy of the service, killing `hm-run` left the slot held while its
+  command ran, and the next job started once the command ended. The button was checked in an
+  offscreen render. Unverified: clicking it on a real notch.
 
 - Merged `main` into PR #33 and resolved its conflicts with the process monitoring from PR #32. The
   notch lists registered jobs, then finished ones, then observed processes, in one scroll view, and
