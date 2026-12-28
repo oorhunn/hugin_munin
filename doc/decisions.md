@@ -4,6 +4,7 @@
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-28 | One notch button turns all queue limits off, including one job at a time and queue order. Pausing still applies, and the setting is not saved, so a restarted service has limits again. | The user asked for a button to enable and disable the limits. Forgetting it off after a restart could overload the Mac, so off never outlives the service. |
 | 2026-12-28 | Swap is shown in GB, with no percentage, meter, or level colour. It sits after memory, and is off beside the collapsed notch by default. | The user asked for GB. macOS adds swap files on demand, so a percentage of the allocated total can stay high, or fall while swap use grows. |
 | 2026-12-28 | A macOS memory-pressure warning no longer blocks admission or asks running jobs to yield. One job at a time still runs, and critical memory pressure or CPU at 90% still blocks. This supersedes the warning rule in the RAM-limit decision of the same day. | Approved by the owner. The 16 GB development Mac stays at the warning level for long periods, which left every job queued, including the build that would have fixed it. |
 | 2026-12-28 | Dragging a queued job in the notch changes the coordinator's admission order, not only the display. Running jobs cannot be moved or preempted, and the move call is left out of the MCP tool list. | The owner asked to order jobs by sliding them to the top. A display-only order would misstate what runs next, and priority is the owner's choice rather than an agent's. |

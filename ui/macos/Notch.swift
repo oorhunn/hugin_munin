@@ -318,6 +318,7 @@ struct NotchView: View {
                             NotchPanel(system: monitor.state, disk: disk, state: state,
                                        openSettings: openSettings, openDisk: openDisk,
                                        setPaused: { monitor.setAdmissionsPaused($0) },
+                                       setLimits: { monitor.setLimitsEnabled($0) },
                                        moveJob: { monitor.moveJob($0) })
                             if !state.shelf.urls.isEmpty {
                                 FileShelfView(state: state)
@@ -390,6 +391,7 @@ private struct NotchPanel: View {
     let openSettings: () -> Void
     let openDisk: () -> Void
     let setPaused: (Bool) -> Void
+    let setLimits: (Bool) -> Void
     let moveJob: (JobDrag) -> Void
 
     var body: some View {
@@ -435,6 +437,12 @@ private struct NotchPanel: View {
             HStack {
                 Text("Estimates supplied by apps").font(.caption2).foregroundStyle(.secondary)
                 Spacer()
+                if let limited = system.limitsEnabled {
+                    Button(limited ? "Disable limits" : "Enable limits") { setLimits(!limited) }
+                        .buttonStyle(.notch(limited ? .notchSlate : .orange))
+                        .help(limited ? "Lets every queued job start at once, whatever the CPU and memory load."
+                            : "Goes back to one job at a time, within the CPU, memory, disk, and GPU limits.")
+                }
             }
             HStack(spacing: 8) {
                 Button("Settings", action: openSettings)

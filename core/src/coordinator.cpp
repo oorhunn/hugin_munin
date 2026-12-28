@@ -119,6 +119,18 @@ Json Coordinator::capacity(Clock::time_point now) const
                               10.0 * 1024 * 1024 * 1024 - diskReserved)
           : 0;
   bool allow = !paused_ && fresh && admits(pressure) && active == 0;
+  double gpu = sample_.gpu_percent && *sample_.gpu_percent < 50
+                   ? std::max(0.0, 1 - gpuReserved)
+                   : 0;
+  if (!limits_) {
+    // Whole-machine sizes, so that agents reading capacity do not hold back.
+    allow = !paused_;
+    cpu = cores;
+    disk = sample_.disk
+               ? static_cast<double>(sample_.disk->total - sample_.disk->used)
+               : 0;
+    gpu = 1;
+  }
   return {
       {"pressure", fresh ? pressure : "unknown"},
       {"sample_age_seconds",
@@ -127,13 +139,12 @@ Json Coordinator::capacity(Clock::time_point now) const
       // Physical memory, for information: RAM requests are not limited.
       {"memory_bytes", allow ? total : 0},
       {"disk_bytes", allow ? disk : 0},
-      {"gpu_slots", allow && sample_.gpu_percent && *sample_.gpu_percent < 50
-                        ? std::max(0.0, 1 - gpuReserved)
-                        : 0},
+      {"gpu_slots", allow ? gpu : 0},
       {"paused", paused_},
+      {"limits_enabled", limits_},
       {"admission_open", allow},
       {"enforcement", "advisory"},
-      {"max_active_jobs", 1},
+      {"max_active_jobs", limits_ ? Json(1) : Json(nullptr)},
       {"accounting", "conservative; reservations may overlap measured usage"},
       {"retry_after_seconds", 5}};
 }
@@ -142,6 +153,8 @@ std::string_view Coordinator::waiting_reason(const Job &job,
 {
   if (paused_)
     return "new jobs are paused";
+  if (!limits_)
+    return "starting soon";
   for (const auto &j : jobs_) {
     if (j.state == "running")
       return "another job is running";
@@ -226,6 +239,17 @@ void Coordinator::admit(Job &target, Clock::time_point now)
 {
   // Queue order (FIFO until the owner moves a job), whole-vector admission, one
   // active job initially. Never release unresponsive work automatically.
+  // Without limits, neither order nor capacity matters.
+  auto start = [now](Job &j) {
+    j.state = "running";
+    j.started = now;
+    j.heartbeat = now;
+  };
+  if (!limits_) {
+    if (!paused_ && target.state == "queued")
+      start(target);
+    return;
+  }
   auto c = capacity(now);
   for (auto &j : jobs_)
     if (j.state == "queued") {
@@ -234,11 +258,8 @@ void Coordinator::admit(Job &target, Clock::time_point now)
       if (c["admission_open"].get<bool>() &&
           j.cpu <= c["cpu_cores"].get<double>() &&
           j.disk <= c["disk_bytes"].get<double>() &&
-          j.gpu <= c["gpu_slots"].get<double>()) {
-        j.state = "running";
-        j.started = now;
-        j.heartbeat = now;
-      }
+          j.gpu <= c["gpu_slots"].get<double>())
+        start(j);
       break;
     }
 }
@@ -327,6 +348,10 @@ Json Coordinator::call(const std::string &tool, const Json &a,
   if (tool == "set_admissions_paused") {
     paused_ = a.at("paused").get<bool>();
     return {{"paused", paused_}};
+  }
+  if (tool == "set_limits_enabled") {
+    limits_ = a.at("enabled").get<bool>();
+    return {{"limits_enabled", limits_}};
   }
   if (tool == "move_job") {
     move(text(a, "job_id"), a.value("before_job_id", std::string()));

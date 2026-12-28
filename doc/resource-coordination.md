@@ -125,6 +125,16 @@ on the left, with Quit on the right. The System / Disk segmented control highlig
 metrics view and stays in sync when you swipe the metrics. Pausing admissions leaves existing
 jobs running.
 
+Disable limits, just above the footer, turns off the whole admission policy described below: one job at a time,
+queue order, CPU, memory pressure, free disk, and GPU. Every queued job then starts when its owner
+next asks, within about five seconds for `hm-run`, so many heavy jobs can run at once. The button
+turns orange and reads Enable limits while they are off. Enabling them again stops nothing: new jobs
+wait until the running ones finish. Pause new jobs works either way. The setting is kept in the
+service's memory, so restarting the service turns the limits back on. A request above 90% of the
+cores is still refused, because it could never start once limits return, and running jobs are still
+asked to yield under pressure. The app sends `set_limits_enabled`, which is not in the MCP tool
+list. The button is missing while the running service is too old to support it.
+
 Each job has a border: green while running, orange when unresponsive, and slate otherwise. When two
 or more jobs are queued, they show a handle and can be dragged up or down; a job dragged to the top
 of the queue is the next one considered. Running jobs stay first and are never interrupted. The front
@@ -166,7 +176,8 @@ reservations. GPU readings may be unavailable; no GPU slot is granted in that ca
 
 Reservations are conservatively counted alongside observed usage because per-job attribution is
 not implemented. This can underutilize the machine. Thresholds are implementation defaults,
-not calibrated guarantees, and are not yet configurable in Settings. Disk capacity does not
+not calibrated guarantees, and are not yet configurable in Settings. They can only be turned off
+together, in the notch. Disk capacity does not
 measure disk I/O contention; thermal and swap-rate feedback are not implemented yet.
 
 Leases expire after 90 seconds without renewal. A queued lease is cancelled; a running lease
@@ -183,7 +194,7 @@ old completed records are evicted when needed, so idempotency lasts only while r
 ## Verification and remaining work
 
 `coordinator_test` checks shared accounting, idempotency, ownership, estimates, expiry/orphan
-holds, pause, freshness, and pressure recovery with injected time. `mcp_integration` exercises
+holds, pause, disabled limits, freshness, and pressure recovery with injected time. `mcp_integration` exercises
 two actual stdio clients against the shared service and checks discovery, job visibility,
 ownership, estimate updates, resources, and malformed JSON. Existing sampler tests verify
 collector freshness. The bridge test and app smoke test cover startup and callback lifetime.

@@ -41,6 +41,9 @@ private:
   Clock::time_point observed_;
   bool observed = false;
   bool paused_ = false;
+  // Turned off by the user, every queued job starts when its owner next asks,
+  // whatever else runs. Not saved, so a restarted service has limits again.
+  bool limits_ = true;
   // Pressure with hysteresis, so brief dips do not reopen admission. Moves
   // between levels that both admit work are immediate.
   struct Pressure {

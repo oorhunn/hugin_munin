@@ -277,6 +277,57 @@ void reorder(hm::Coordinator::Clock::time_point t)
   require(poll("B") == "queued", "The earlier request no longer goes first");
   require(poll("C") == "running", "The job moved to the front runs next");
 }
+void limits_off(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  hm::Sample s;
+  s.core_count = 10;
+  s.cpu_percent = 99;
+  s.memory = hm::Memory{.total = 16ULL << 30U, .used = 15ULL << 30U};
+  s.memory_fresh = true;
+  s.memory_pressure = hm::MemoryPressure::critical;
+  c.observe(s, t);
+  const std::string agent = c.call(
+      "register_agent", {{"name", "a"}, {"project", "p"}}, t)["agent_token"];
+  auto ask = [&](const char *key) {
+    return c.call("request_lease",
+                  {{"agent_token", agent},
+                   {"request_key", key},
+                   {"title", key},
+                   {"cpu_cores", 8},
+                   {"memory_bytes", 1024},
+                   {"gpu_slots", 1}},
+                  t);
+  };
+  require(c.snapshot(t)["capacity"]["limits_enabled"] == true,
+          "Limits are on by default");
+  require(ask("A")["state"] == "queued" && ask("B")["state"] == "queued",
+          "A loaded machine queues work");
+
+  c.call("set_limits_enabled", {{"enabled", false}}, t);
+  auto capacity = c.snapshot(t)["capacity"];
+  require(capacity["limits_enabled"] == false && capacity["admission_open"] &&
+              capacity["cpu_cores"] == 10.0 &&
+              capacity["max_active_jobs"].is_null(),
+          "Capacity is the whole machine without limits");
+  require(c.snapshot(t)["jobs"][1]["waiting_reason"] == "starting soon",
+          "Nothing holds a job back without limits");
+  require(ask("B")["state"] == "running" && ask("A")["state"] == "running",
+          "Jobs start together, in any order, under load");
+
+  c.call("set_admissions_paused", {{"paused", true}}, t);
+  auto paused = ask("C");
+  require(paused["state"] == "queued" &&
+              paused["waiting_reason"] == "new jobs are paused",
+          "Pausing still holds new jobs");
+  c.call("set_admissions_paused", {{"paused", false}}, t);
+
+  c.call("set_limits_enabled", {{"enabled", true}}, t);
+  require(ask("C")["waiting_reason"] == "another job is running",
+          "New jobs wait again once limits return");
+  require(ask("A")["state"] == "running" && ask("B")["state"] == "running",
+          "Turning limits on stops nothing");
+}
 void swap_sizes(hm::Coordinator::Clock::time_point t)
 {
   hm::Coordinator c;
@@ -386,5 +437,6 @@ int main()
   history(t);
   reorder(t);
   swap_sizes(t);
+  limits_off(t);
   return 0;
 }
