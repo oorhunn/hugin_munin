@@ -19,6 +19,15 @@ demand.
 
 To reproduce a failure, run the same commands from [Development](development.md).
 
+### Hosted-runner capacity failures
+
+A cancelled job with no checkout or build steps can be a runner-acquisition failure rather than
+an application failure. Check its annotations: GitHub may report “The job was not acquired by
+Runner of type hosted even after multiple attempts” and a macOS arm64 capacity notice. Retry
+only the failed/cancelled jobs with `gh run rerun RUN_ID --failed`. If the branch also conflicts
+with `main`, resolve that first and push the merged branch so CI validates the resulting source.
+A queued or cancelled check is not a passing validation result.
+
 ### What CI cannot show
 
 - **The notch.** Runners have no notch, so the launch check exercises the fallback for screens

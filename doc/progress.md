@@ -4,6 +4,13 @@ What has been accomplished, newest first.
 
 ## 2026-12-28
 
+- Merged `main` into PR #33 and resolved its conflicts with the process monitoring from PR #32. The
+  notch lists registered jobs, then finished ones, then observed processes, in one scroll view, and
+  queued jobs keep their drag handles. All 13 CTest suites, the 10-second smoke test, the Swift
+  format and lint checks, and clang-tidy on `bridge.cpp`, `run.cpp`, and `coordinator.cpp` passed.
+  An offscreen render of the combined list with sample data was checked. Unverified: the list and
+  dragging on a real notch.
+
 - `hm-run` now says why it is waiting. It used to repeat "waiting for resources" with no reason. It
   prints the reason and the job holding the slot, again when that changes or a minute passes, and a
   summary of how long each reason lasted when the wait ends. The coordinator also returns
@@ -41,6 +48,25 @@ What has been accomplished, newest first.
   render of the expanded panel was checked. Unverified: the panel on a real notch.
 
 ## 2026-12-14
+
+- Resolved PR #32's conflict with the newer metric-order progress entry while preserving both
+  changes and the CPU/GPU/memory/disk/fan order from `main`. The merged source built locally,
+  all 13 CTest suites passed, and the app stayed running for the 10-second smoke test. Swift
+  formatting/lint, whitespace checks, and full C++ lint (local clang-tidy 23.1.5) passed. Local
+  build/test and C++ lint ran through separate one-core `hm-run` leases. The original CI's
+  Debug and ASan/UBSan jobs also passed; Release, C++ lint, TSan, and coverage never reached
+  checkout because GitHub could not acquire macOS hosted runners. Restarted validation on the
+  merged branch; hosted results, including the pinned clang-tidy 23.1.4 check, remain pending.
+
+- Implemented opt-in global agent registration setup for Codex, Claude Code, and OpenCode in
+  Settings, preserving existing instructions and backing them up. Added saved executable-name
+  selection and per-user macOS process snapshots with PID, interval CPU, and resident memory.
+  The notch distinguishes observed processes from registered jobs. `hm-run --agent` identifies
+  the originating client. Added temporary-home configuration and process-accounting tests.
+  Swift formatting/lint and whitespace checks passed locally. The resource service held the
+  local build under CPU pressure, so its queued runner was cancelled without starting work;
+  build, test, sanitizer, and launch checks are being validated through PR CI instead. No real
+  global agent instructions were changed during implementation.
 
 - Added a reusable Hugin & Munin agent skill and a managed repository instruction template
   for `AGENTS.md` and `CLAUDE.md`. It requires registration for heavy local tasks through

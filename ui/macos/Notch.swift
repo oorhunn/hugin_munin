@@ -416,13 +416,14 @@ private struct NotchPanel: View {
                 .font(.caption)
             }
             HStack {
-                Text("Jobs").font(.caption.weight(.semibold))
+                Text("Jobs & processes").font(.caption.weight(.semibold))
                 Spacer()
                 Text("\(system.registeredAgents) agents · \(system.pressure)")
                     .font(.caption2).foregroundStyle(.secondary)
             }
-            if system.jobs.isEmpty, system.finishedJobs.isEmpty {
-                Text("No registered jobs")
+            if system.jobs.isEmpty, system.finishedJobs.isEmpty, system.processes.isEmpty,
+               system.processError == nil {
+                Text("No registered jobs or matching processes")
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -496,7 +497,7 @@ private struct NotchPanel: View {
     }
 }
 
-/// Active jobs, then finished ones. Dragging a queued job changes the order the queue runs in.
+/// Active jobs, then finished ones, then observed processes. Dragging a queued job changes the order the queue runs in.
 private struct JobsList: View {
     private static let spacing: CGFloat = 6
     private static let pitch = JobRow.height + spacing
@@ -515,6 +516,9 @@ private struct JobsList: View {
         ScrollView {
             // Not lazy, so scrolling cannot unload the row that owns a drag.
             VStack(spacing: Self.spacing) {
+                if !jobs.isEmpty || !system.finishedJobs.isEmpty {
+                    Text("Registered jobs").font(.caption2).foregroundStyle(.secondary)
+                }
                 ForEach(Array(jobs.enumerated()), id: \.element.id) { index, job in
                     let movable = canReorder && job.isQueued
                     JobRow(job: job, movable: movable, lifted: drag?.source == index)
@@ -524,6 +528,14 @@ private struct JobsList: View {
                         .gesture(reorder(job), including: movable ? .all : .subviews)
                 }
                 ForEach(system.finishedJobs) { JobRow(job: $0).opacity(0.4) }
+                if !system.processes.isEmpty {
+                    Text("Observed processes · no reservation")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                ForEach(system.processes) { ProcessRow(process: $0) }
+                if let error = system.processError {
+                    Text("Process monitoring: " + error).font(.caption2).foregroundStyle(.orange)
+                }
             }
         }
         .onDisappear { endDrag() }
@@ -626,6 +638,27 @@ private struct JobRow: View {
         let minutes = max(1, Int(ceil(seconds / 60)))
         let duration = minutes < 60 ? "~\(minutes)m" : "~\(minutes / 60)h \(minutes % 60)m"
         return job.state == "queued" ? "\(duration) duration · \(waiting ?? "waiting")" : "\(duration) left"
+    }
+}
+
+/// A process matched by name. It holds no reservation, so it has no border, state, or place in the queue.
+private struct ProcessRow: View {
+    let process: ObservedProcess
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(process.name).font(.caption.weight(.medium)).lineLimit(1)
+                Text("PID \(process.pid) · Observed").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(process.cpu_percent.map { String(format: "%.0f%% CPU", $0) } ?? "Sampling CPU…")
+                Text(Format.bytes(process.memory_bytes))
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 10)
     }
 }
 

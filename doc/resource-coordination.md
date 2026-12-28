@@ -4,6 +4,9 @@ The app includes three C++23 utilities: `hm-mcp`, `hm-service`, and `hm-run`. CM
 beside the app and copies them into `HuginMunin.app/Contents/MacOS/`. This is the first working
 coordination implementation; reservations are advisory, not OS-enforced CPU or RAM quotas.
 
+For machine-wide setup through Settings and automatic observation of selected executable names,
+see [Global monitoring](global-monitoring.md). Observed processes are separate from reservations.
+
 ## Connect an agent
 
 Configure your MCP client with the absolute path to `hm-mcp`:
@@ -84,7 +87,7 @@ Estimated queue wait is explicitly unknown; a supplied duration is not a forecas
 ## Run commands with registration and automatic heartbeats
 
 ```sh
-build/hm-run --cpu 2 --memory-mb 1024 --estimate-seconds 90 \
+build/hm-run --agent "My agent" --cpu 2 --memory-mb 1024 --estimate-seconds 90 \
   --title "Build project" --project "my-project" -- cmake --build build
 ```
 
@@ -135,10 +138,12 @@ The list holds the last 20, kept in the service's memory, so quitting the app ke
 restarting the service clears them. “Completed” means that the lease was released: the service is
 not told a command's exit status, so a failed build also shows as completed.
 
-This list is not a system process list: commands started directly in a shell do not appear
+Processes selected in Settings appear below all of these, without a border.
+
+The jobs are not a system process list: commands started directly in a shell do not appear
 unless their launcher registers a lease. Their CPU and memory usage still contributes to
 the system metrics. For example, a Python backtest with multiprocessing workers can keep
-several cores busy while the panel says “No registered jobs”. Launch future runs through
+several cores busy while the panel lists no job for it. Launch future runs through
 `hm-run` (or integrate the agent workflow above) to show a named job. The runner starts new
 commands; it does not attach to an already-running process.
 
