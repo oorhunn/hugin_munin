@@ -1,10 +1,13 @@
 #pragma once
 #include "hm/sampler.hpp"
 #include <chrono>
+#include <cstdint>
+#include <functional>
 #include <map>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace hm {
 using Json = nlohmann::json;
@@ -13,6 +16,13 @@ using Json = nlohmann::json;
 class Coordinator {
 public:
   using Clock = std::chrono::steady_clock;
+  // Tells whether any process of a group still exists. Without one, every group
+  // counts as alive, so no reservation is freed by mistake.
+  using GroupAlive = std::function<bool(std::int64_t)>;
+  explicit Coordinator(GroupAlive group_alive = {})
+      : group_alive_(std::move(group_alive))
+  {
+  }
   void observe(const Sample &sample, Clock::time_point now);
   Json call(const std::string &tool, const Json &arguments,
             Clock::time_point now);
@@ -32,9 +42,12 @@ private:
     double cpu, memory, disk, gpu;
     std::optional<double> estimate;
     Clock::time_point created, started, heartbeat;
-    // Set once the job is completed or cancelled.
+    // The processes doing the work, when the owner reports them.
+    std::optional<std::int64_t> process_group;
+    // Set once the job is completed, cancelled, or abandoned.
     std::optional<Clock::time_point> finished;
   };
+  GroupAlive group_alive_;
   std::map<std::string, Agent> agents_;
   std::vector<Job> jobs_;
   Sample sample_;
@@ -63,6 +76,8 @@ private:
   // Moves a queued job ahead of job `before`, or to the end when it is empty.
   // Queue order is admission order.
   void move(const std::string &id, const std::string &before);
+  // Frees the slot of an unresponsive job at the user's request.
+  void release_stuck(const std::string &id, Clock::time_point now);
   void reconcile(Clock::time_point now);
 };
 // One newline-delimited JSON call over private local IPC. Throws on unavailable
@@ -71,5 +86,7 @@ Json coordinator_request(const Json &request);
 // Starts a sibling hm-service if no service is reachable. No UI dependency.
 void ensure_coordinator();
 int run_coordinator_service();
+// True while any process of the group exists.
+bool process_group_alive(std::int64_t group);
 Json mcp_tools();
 } // namespace hm

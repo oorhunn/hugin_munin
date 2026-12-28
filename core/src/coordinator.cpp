@@ -222,6 +222,10 @@ void Coordinator::reconcile(Clock::time_point now)
       j.state = "unresponsive";
     if (j.state == "queued" && seconds(now, j.heartbeat) > 90)
       finish(j, "cancelled", now);
+    // The owner died without releasing, and its work has ended too.
+    if (j.state == "unresponsive" && j.process_group && group_alive_ &&
+        !group_alive_(*j.process_group))
+      finish(j, "abandoned", now);
   }
   for (auto it = agents_.begin(); it != agents_.end();) {
     bool hasWork = std::ranges::any_of(jobs_, [&](auto &j) {
@@ -238,8 +242,8 @@ void Coordinator::reconcile(Clock::time_point now)
 void Coordinator::admit(Job &target, Clock::time_point now)
 {
   // Queue order (FIFO until the owner moves a job), whole-vector admission, one
-  // active job initially. Never release unresponsive work automatically.
-  // Without limits, neither order nor capacity matters.
+  // active job initially. Unresponsive work keeps its slot until reconcile or
+  // the user frees it. Without limits, neither order nor capacity matters.
   auto start = [now](Job &j) {
     j.state = "running";
     j.started = now;
@@ -285,6 +289,13 @@ void Coordinator::move(const std::string &id, const std::string &before)
     std::rotate(from, from + 1, to);
   else
     std::rotate(to, from, from + 1);
+}
+void Coordinator::release_stuck(const std::string &id, Clock::time_point now)
+{
+  auto job = std::ranges::find(jobs_, id, &Job::id);
+  if (job == jobs_.end() || job->state != "unresponsive")
+    throw std::runtime_error("Only unresponsive jobs can be released");
+  finish(*job, "abandoned", now);
 }
 Json Coordinator::history(Clock::time_point now) const
 {
@@ -356,6 +367,10 @@ Json Coordinator::call(const std::string &tool, const Json &a,
   if (tool == "move_job") {
     move(text(a, "job_id"), a.value("before_job_id", std::string()));
     return {{"status", "moved"}};
+  }
+  if (tool == "release_stuck_job") {
+    release_stuck(text(a, "job_id"), now);
+    return {{"status", "abandoned"}};
   }
   if (tool == "get_capacity" || tool == "list_jobs")
     return snapshot(now, a.value("include_history", false));
@@ -444,6 +459,13 @@ Json Coordinator::call(const std::string &tool, const Json &a,
     admit(*it, now);
     if (tool == "heartbeat" && it->state == "unresponsive")
       it->state = "running";
+    if (a.contains("process_group")) {
+      auto group = a["process_group"].get<std::int64_t>();
+      // 0 and 1 mean "my own group" and "everything" to kill().
+      if (group <= 1)
+        throw std::runtime_error("Invalid process_group");
+      it->process_group = group;
+    }
     if (a.contains("remaining_seconds")) {
       double remaining = number(a, "remaining_seconds", 0, 604800);
       it->estimate =

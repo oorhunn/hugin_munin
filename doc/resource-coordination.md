@@ -143,7 +143,8 @@ The app sends the move to the service as `move_job`, which is not in the MCP too
 not call it, although the service does not reject them.
 
 Finished jobs stay below the active ones, dimmed, with the most recent first. A completed job shows
-how long it ran and how long ago it ended; a job cancelled while queued shows only when it ended.
+how long it ran and how long ago it ended; a job cancelled while queued, or
+abandoned by its owner, shows only when it ended.
 The list holds the last 20, kept in the service's memory, so quitting the app keeps them and
 restarting the service clears them. “Completed” means that the lease was released: the service is
 not told a command's exit status, so a failed build also shows as completed.
@@ -181,8 +182,14 @@ together, in the notch. Disk capacity does not
 measure disk I/O contention; thermal and swap-rate feedback are not implemented yet.
 
 Leases expire after 90 seconds without renewal. A queued lease is cancelled; a running lease
-becomes unresponsive and retains its budget until its owner confirms work stopped and releases
-it. Unregistering does not silently free running work. This avoids admitting another workload
+becomes unresponsive and retains its budget until its owner releases it, its processes are gone, or
+you release it. `hm-run` reports the process group it started, as `process_group` in `heartbeat`. When
+an unresponsive job's group no longer exists, the service frees the slot and records the job as
+abandoned. While any process of the group remains, the slot stays held. A reused group number also
+keeps it held, which errs on the safe side. MCP clients do not report a group, so their jobs need a
+manual release: unresponsive jobs in the notch have a Release button. It frees the slot but stops
+no process, so check that the work has ended first. It calls `release_stuck_job`, which refuses any
+other job and is not in the MCP tool list. Unregistering does not silently free running work. This avoids admitting another workload
 while an orphan process still consumes resources. Unknown/failed service calls never grant work.
 
 State is in memory. Restarting the service invalidates tokens and loses the registry; actual

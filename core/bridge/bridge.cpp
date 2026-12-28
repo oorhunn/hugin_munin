@@ -178,6 +178,18 @@ int hm_job_move(const char *job_id, const char *before_job_id)
     return 0;
   }
 }
+int hm_job_release_stuck(const char *job_id)
+{
+  if (!job_id)
+    return 0;
+  try {
+    hm::coordinator_request(
+        {{"tool", "release_stuck_job"}, {"arguments", {{"job_id", job_id}}}});
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
 hm_sampler *hm_sampler_start(hm_sample_callback callback, void *context,
                              double interval_seconds)
 {

@@ -64,6 +64,9 @@ int hm_limits_set_enabled(int enabled);
 // Moves a queued job ahead of `before_job_id`, or to the end of the queue when
 // that is NULL. Blocks and returns like hm_admissions_set_paused.
 int hm_job_move(const char *job_id, const char *before_job_id);
+// Frees the slot of an unresponsive job. It stops no process. Blocks and
+// returns like hm_admissions_set_paused.
+int hm_job_release_stuck(const char *job_id);
 
 // Global agent instructions and process filters. Each result is malloc-owned
 // JSON (including errors); release with hm_monitoring_free. NULL means

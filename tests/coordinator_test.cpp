@@ -345,6 +345,92 @@ void swap_sizes(hm::Coordinator::Clock::time_point t)
               system["swap_total"] == 4ULL << 30U,
           "Swap sizes are reported in bytes");
 }
+// A job whose owner died frees its slot once its processes are gone, or when
+// the user releases it.
+void stuck(hm::Coordinator::Clock::time_point t)
+{
+  using Time = hm::Coordinator::Clock::time_point;
+  bool alive = true;
+  std::int64_t asked = 0;
+  hm::Coordinator c([&](std::int64_t group) {
+    asked = group;
+    return alive;
+  });
+  hm::Sample s;
+  s.memory_pressure = hm::MemoryPressure::normal;
+  s.cpu_percent = 10;
+  s.core_count = 10;
+  s.memory = hm::Memory{.total = 32ULL << 30U, .used = 8ULL << 30U};
+  s.memory_fresh = true;
+  s.disk_fresh = true;
+  s.disk = hm::Disk{.total = 512ULL << 30U, .used = 100ULL << 30U};
+  auto settle = [&](Time now) {
+    for (int i = 0; i < 5; ++i)
+      c.observe(s, now);
+  };
+  auto agent =
+      c.call("register_agent", {{"name", "hm-run"}, {"project", "tests"}},
+             t)["agent_token"];
+  auto lease = [&](const char *key, Time now) {
+    settle(now);
+    auto job = c.call("request_lease",
+                      {{"agent_token", agent},
+                       {"request_key", key},
+                       {"title", key},
+                       {"cpu_cores", 1},
+                       {"memory_bytes", 1ULL << 30U}},
+                      now);
+    require(job["state"] == "running", "The slot is free");
+    return job["id"].get<std::string>();
+  };
+  auto beat = [&](const std::string &id, std::int64_t group, Time now) {
+    c.call("heartbeat",
+           {{"agent_token", agent}, {"job_id", id}, {"process_group", group}},
+           now);
+  };
+  auto release = [&](const std::string &id, Time now) {
+    try {
+      c.call("release_stuck_job", {{"job_id", id}}, now);
+      return true;
+    } catch (const std::runtime_error &) {
+      return false;
+    }
+  };
+  auto killed = lease("killed", t);
+  for (std::int64_t group : {-5, 0, 1}) {
+    bool rejected = false;
+    try {
+      beat(killed, group, t);
+    } catch (const std::runtime_error &) {
+      rejected = true;
+    }
+    require(rejected, "Groups that kill() treats specially are rejected");
+  }
+  beat(killed, 4321, t);
+  alive = false;
+  require(c.snapshot(t + 60s)["jobs"][0]["state"] == "running" && asked == 0,
+          "A job with a current heartbeat is left alone");
+  alive = true;
+  require(!release(killed, t + 60s), "A running job cannot be released");
+  require(c.snapshot(t + 100s)["jobs"][0]["state"] == "unresponsive" &&
+              asked == 4321,
+          "Work that outlives its runner keeps the slot");
+  alive = false;
+  auto snap = c.snapshot(t + 101s, true);
+  require(snap["jobs"].empty() && snap["history"][0]["state"] == "abandoned",
+          "The slot is freed once the processes are gone");
+  auto unknown = lease("unknown", t + 101s);
+  require(c.snapshot(t + 200s)["jobs"][0]["state"] == "unresponsive",
+          "Without a process group the slot stays held");
+  require(release(unknown, t + 200s), "The user can release it");
+  require(!release(unknown, t + 200s), "A finished job cannot be released");
+  c.call("heartbeat", {{"agent_token", agent}, {"job_id", unknown}}, t + 201s);
+  c.call("release_lease", {{"agent_token", agent}, {"job_id", unknown}},
+         t + 201s);
+  require(c.snapshot(t + 201s, true)["history"][0]["state"] == "abandoned",
+          "A late owner cannot revive a released job");
+  lease("next", t + 201s);
+}
 } // namespace
 int main()
 {
@@ -436,6 +522,7 @@ int main()
   waiting(t);
   history(t);
   reorder(t);
+  stuck(t);
   swap_sizes(t);
   limits_off(t);
   return 0;

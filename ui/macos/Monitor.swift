@@ -108,7 +108,7 @@ struct SystemState: Sendable {
     var swapUsed: UInt64?
     var swapTotal: UInt64 = 0
     var jobs: [RegisteredJob] = []
-    /// Completed and cancelled jobs, newest first.
+    /// Completed, cancelled, and abandoned jobs, newest first.
     var finishedJobs: [RegisteredJob] = []
     var processes: [ObservedProcess] = []
     var processError: String?
@@ -196,6 +196,11 @@ final class Monitor {
         let next = drag.nextID
         state.jobs = drag.reordered
         Task.detached { _ = hm_job_move(id, next) }
+    }
+
+    /// The next sample shows the result.
+    func releaseStuckJob(_ id: String) {
+        Task.detached { _ = hm_job_release_stuck(id) }
     }
 
     func setInterval(_ interval: Double) {

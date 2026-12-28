@@ -19,6 +19,14 @@ What has been accomplished, newest first.
   offscreen render. It needs an hm-service started from this build; an older one shows a dash.
   Unverified: the layout on a real notch.
 
+- Stuck jobs no longer block the queue until the service restarts. `hm-run` reports its command's
+  process group, and once heartbeats stop and that group is gone, the service frees the slot and
+  lists the job as abandoned. Unresponsive jobs in the notch have a Release button for the rest, such
+  as MCP jobs. Both need an hm-service started from this build. All 13 CTest suites, clang-tidy, and the
+  smoke test passed. With a private copy of the service, killing `hm-run` left the slot held while its
+  command ran, and the next job started once the command ended. The button was checked in an
+  offscreen render. Unverified: clicking it on a real notch.
+
 - Merged `main` into PR #33 and resolved its conflicts with the process monitoring from PR #32. The
   notch lists registered jobs, then finished ones, then observed processes, in one scroll view, and
   queued jobs keep their drag handles. All 13 CTest suites, the 10-second smoke test, the Swift
