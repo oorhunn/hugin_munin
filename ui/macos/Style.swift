@@ -18,6 +18,14 @@ enum Format {
         return (value > 0 ? "+" : "−") + bytes(value.magnitude)
     }
 
+    /// Elapsed time, such as "42s", "3m", or "1h 5m".
+    static func duration(_ seconds: Double) -> String {
+        let seconds = max(0, Int(seconds))
+        if seconds < 60 { return "\(seconds)s" }
+        let minutes = seconds / 60
+        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
+    }
+
     static func percent(_ value: Double?) -> String {
         guard let value else { return "–" }
         return String(format: "%.0f%%", value)
@@ -69,6 +77,8 @@ struct NotchButtonStyle: ButtonStyle {
 extension Color {
     /// Desaturated blue-gray for ordinary notch buttons.
     static let notchSlate = Color(red: 0.55, green: 0.62, blue: 0.72)
+    /// Soft green for jobs in progress.
+    static let notchActive = Color(red: 0.49, green: 0.78, blue: 0.58)
     /// Dusty red for destructive notch buttons.
     static let notchClay = Color(red: 0.72, green: 0.45, blue: 0.43)
 }

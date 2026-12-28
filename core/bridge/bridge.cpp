@@ -36,9 +36,9 @@ struct hm_sampler {
             std::string snapshot;
             try {
               hm::ensure_coordinator();
-              auto result =
-                  hm::coordinator_request({{"tool", "get_capacity"},
-                                           {"arguments", hm::Json::object()}});
+              auto result = hm::coordinator_request(
+                  {{"tool", "get_capacity"},
+                   {"arguments", {{"include_history", true}}}});
               snapshot = result.dump();
               auto &s = result.at("system");
               auto percent = [&](const char *key) {
@@ -144,6 +144,21 @@ int hm_admissions_set_paused(int paused)
   try {
     hm::coordinator_request({{"tool", "set_admissions_paused"},
                              {"arguments", {{"paused", paused != 0}}}});
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
+int hm_job_move(const char *job_id, const char *before_job_id)
+{
+  if (!job_id)
+    return 0;
+  try {
+    hm::coordinator_request(
+        {{"tool", "move_job"},
+         {"arguments",
+          {{"job_id", job_id},
+           {"before_job_id", before_job_id ? before_job_id : ""}}}});
     return 1;
   } catch (...) {
     return 0;

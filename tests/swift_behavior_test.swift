@@ -74,6 +74,8 @@ private struct SwiftBehaviorTests {
         shortcuts()
         settings(defaults)
         preview(defaults)
+        jobHistory()
+        jobOrder()
         await callbacks()
         await realLifetimes()
         print("Swift behavior tests passed")
@@ -206,6 +208,53 @@ private struct SwiftBehaviorTests {
             require(!ClipboardPreviewSession.modifiersReleased(held), "A held modifier keeps the preview open")
             require(!ClipboardPreviewSession.modifiersReleased([held, .capsLock]), "Caps Lock does not hide a held modifier")
         }
+    }
+
+    @MainActor
+    static func jobHistory() {
+        func state(_ json: String) -> SystemState {
+            json.withCString { text in
+                var sample = hm_sample()
+                sample.coordination_json = text
+                return SystemState(sample)
+            }
+        }
+        let job = #""agent_name":"Agent","project":"tests","title":"Build","overdue":false"#
+        let current = state("""
+        {"jobs":[{"id":"1","state":"running",\(job),"elapsed_seconds":5,"finished_seconds_ago":null}],
+         "history":[{"id":"2","state":"completed",\(job),"elapsed_seconds":40,"finished_seconds_ago":60}]}
+        """)
+        require(current.jobs.map(\.id) == ["1"] && current.jobs[0].finished_seconds_ago == nil, "Active job decodes")
+        require(current.finishedJobs.map(\.id) == ["2"] && current.finishedJobs[0].elapsed_seconds == 40,
+                "Finished job decodes")
+        let queued = state(#"{"jobs":[{"id":"1","state":"queued",\#(job),"waiting_reason":"high CPU use"}]}"#)
+        require(queued.jobs.first?.waiting_reason == "high CPU use", "Waiting reason decodes")
+        let older = state(#"{"jobs":[{"id":"1","state":"running",\#(job)}]}"#)
+        require(older.jobs.count == 1 && older.finishedJobs.isEmpty, "A service without history still lists jobs")
+        require(older.jobs.first?.waiting_reason == nil, "A service without waiting reasons still lists jobs")
+    }
+
+    @MainActor
+    static func jobOrder() {
+        func job(_ id: String, _ state: String) -> RegisteredJob {
+            RegisteredJob(id: id, agent_name: "Agent", project: "tests", title: id, state: state,
+                          remaining_seconds: nil, estimated_duration_seconds: nil, overdue: false,
+                          elapsed_seconds: nil, finished_seconds_ago: nil)
+        }
+        let jobs = [job("A", "running"), job("B", "queued"), job("C", "queued"), job("D", "queued")]
+        require(JobDrag("A", in: jobs) == nil, "A running job cannot be dragged")
+        var drag = JobDrag("D", in: jobs)!
+        drag.move(by: -500, pitch: 50)
+        require(drag.reordered.map(\.id) == ["A", "D", "B", "C"] && drag.nextID == "B",
+                "Dragging to the top stops at the front of the queue")
+        require((0...3).map { drag.offset(at: $0, pitch: 50) } == [0, 50, 50, -100], "Other rows make room")
+        drag.move(by: -20, pitch: 50)
+        require(drag.target == drag.source, "A short drag changes nothing")
+        drag = JobDrag("B", in: jobs)!
+        drag.move(by: 60, pitch: 50)
+        require(drag.reordered.map(\.id) == ["A", "C", "B", "D"] && drag.nextID == "D", "Dragging down moves later")
+        drag.move(by: 500, pitch: 50)
+        require(drag.reordered.map(\.id) == ["A", "C", "D", "B"] && drag.nextID == nil, "The end has no next job")
     }
 
     @MainActor

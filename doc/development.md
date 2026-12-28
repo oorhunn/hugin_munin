@@ -20,6 +20,33 @@ open build/HuginMunin.app
 
 To quit the app, hover over the notch and click **Quit**.
 
+### Keep permissions across rebuilds
+
+macOS ties privacy grants to the app's signature. By default the build signs ad hoc, and that
+signature changes with every build. As a result, each rebuild asks again for Full Disk Access,
+Accessibility, and every protected folder the disk scan reaches. To avoid this, create a local
+signing identity once per Mac:
+
+```sh
+scripts/create_signing_identity.sh
+cmake -S . -B build
+cmake --build build
+```
+
+The script adds a self-signed certificate named "Hugin Munin Local Signing" to the login
+keychain. Configure picks it up automatically and prints which identity it uses. The app's
+designated requirement then names the bundle identifier and this certificate, so it stays the
+same across rebuilds. The first time codesign uses the key, macOS may ask to allow it. Choose
+**Always Allow**.
+
+Then grant access once. In the disk tracker, choose **Allow Access…** and turn on Hugin & Munin
+under Full Disk Access. That covers Desktop, Documents, Downloads, and other apps' data, so the
+folder prompts stop. Grants made to earlier ad hoc builds do not carry over. To clear them, run
+`tccutil reset All com.anilorhundemiroglu.HuginMunin`.
+
+To pick an identity yourself, pass `-DHM_CODESIGN_IDENTITY=<name>`, or `-` to sign ad hoc. CI has
+no such identity, so its builds and releases stay ad hoc.
+
 ## Tests
 
 | Test | Needs a live system | Covers |
@@ -161,7 +188,8 @@ outside the app. Quit and reopen to confirm the session shelf clears.
 ### Clipboard keyboard preview checklist
 
 These checks need a macOS desktop session, and they have not been run. Enable Accessibility with
-Settings → Automatic paste. A rebuilt ad hoc signed app may need the permission granted again.
+Settings → Automatic paste. A rebuilt ad hoc signed app needs the permission granted again, unless it is signed with the
+local identity (see [Keep permissions across rebuilds](#keep-permissions-across-rebuilds)).
 
 Copy several text entries and an image. In an editor:
 

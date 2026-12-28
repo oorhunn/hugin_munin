@@ -8,11 +8,6 @@
 
 namespace hm {
 using Json = nlohmann::json;
-// Jobs from agents registered with this project are this repository's own
-// builds. They skip the RAM-percentage limits that hold other heavy work,
-// because the owner's Mac routinely runs above them; critical pressure, macOS
-// memory-pressure warnings, and the CPU limits still apply.
-inline constexpr std::string_view self_build_project = "hugin_munin";
 // Access serialized by the service. Time is injected for deterministic lease
 // tests.
 class Coordinator {
@@ -21,7 +16,9 @@ public:
   void observe(const Sample &sample, Clock::time_point now);
   Json call(const std::string &tool, const Json &arguments,
             Clock::time_point now);
-  Json snapshot(Clock::time_point now);
+  // `with_history` adds recently finished jobs. It is opt-in so that agents
+  // reading capacity do not receive entries they cannot act on.
+  Json snapshot(Clock::time_point now, bool with_history = false);
 
 private:
   struct Agent {
@@ -30,9 +27,13 @@ private:
   };
   struct Job {
     std::string id, agent, key, title, state;
+    // Copied from the agent, which is forgotten soon after it unregisters.
+    std::string agent_name, project;
     double cpu, memory, disk, gpu;
     std::optional<double> estimate;
     Clock::time_point created, started, heartbeat;
+    // Set once the job is completed or cancelled.
+    std::optional<Clock::time_point> finished;
   };
   std::map<std::string, Agent> agents_;
   std::vector<Job> jobs_;
@@ -40,17 +41,25 @@ private:
   Clock::time_point observed_;
   bool observed = false;
   bool paused_ = false;
-  // Pressure with hysteresis, for all work and for the project's own builds.
+  // Pressure with hysteresis, so brief dips do not reopen admission. Moves
+  // between levels that both admit work are immediate.
   struct Pressure {
     std::string level = "unknown";
     unsigned recovery = 0;
     void step(std::string_view next);
   };
-  Pressure pressure_, self_pressure_;
-  [[nodiscard]] bool self_build(const Job &job) const;
-  Json capacity(Clock::time_point now, bool own_build = false);
+  Pressure pressure_;
+  static void finish(Job &job, const char *state, Clock::time_point now);
+  [[nodiscard]] Json history(Clock::time_point now) const;
+  [[nodiscard]] Json capacity(Clock::time_point now) const;
+  // Why a queued job has not started, for the UI and waiting agents.
+  [[nodiscard]] std::string_view waiting_reason(const Job &job,
+                                                Clock::time_point now) const;
   [[nodiscard]] Json job_json(const Job &job, Clock::time_point now) const;
   void admit(Job &target, Clock::time_point now);
+  // Moves a queued job ahead of job `before`, or to the end when it is empty.
+  // Queue order is admission order.
+  void move(const std::string &id, const std::string &before);
   void reconcile(Clock::time_point now);
 };
 // One newline-delimited JSON call over private local IPC. Throws on unavailable

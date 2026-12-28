@@ -6,6 +6,10 @@
 
 namespace hm {
 namespace {
+// Finished jobs reported to the UI, newest first.
+constexpr std::size_t history_limit = 20;
+// Highest CPU use, measured or reserved, at which new work is admitted.
+constexpr double cpu_limit_percent = 90;
 double seconds(Coordinator::Clock::time_point a,
                Coordinator::Clock::time_point b)
 {
@@ -39,27 +43,29 @@ double number(const Json &a, const char *key, double fallback, double maximum)
     throw std::runtime_error(std::string("Invalid ") + key);
   return v;
 }
-// The RAM-percentage cutoff is optional so the project's own builds can skip
-// it.
-std::string_view classify(const Sample &s, bool ram_cutoff)
+// RAM use has no percentage limit; only the OS memory-pressure level counts. A
+// memory "warning" is reported but still admits work, one job at a time.
+std::string_view classify(const Sample &s)
 {
   if (!s.cpu_percent || !s.memory || !s.memory_fresh || !s.memory_pressure ||
       !s.memory->total)
     return "unknown";
-  double ram = static_cast<double>(s.memory->used) /
-               static_cast<double>(s.memory->total);
-  if (*s.cpu_percent >= 95 || ram >= 0.92 ||
-      s.memory_pressure == MemoryPressure::critical)
+  if (*s.cpu_percent >= 95 || s.memory_pressure == MemoryPressure::critical)
     return "critical";
-  if (*s.cpu_percent >= 80 || (ram_cutoff && ram >= 0.82) ||
-      s.memory_pressure == MemoryPressure::warning)
+  if (*s.cpu_percent >= cpu_limit_percent)
     return "constrained";
+  if (s.memory_pressure == MemoryPressure::warning)
+    return "warning";
   return "normal";
+}
+bool admits(std::string_view level)
+{
+  return level == "normal" || level == "warning";
 }
 } // namespace
 void Coordinator::Pressure::step(std::string_view next)
 {
-  if (next == "normal" && level != "normal") {
+  if (admits(next) && !admits(level)) {
     if (++recovery >= 5) {
       level = next;
       recovery = 0;
@@ -74,58 +80,52 @@ void Coordinator::observe(const Sample &s, Clock::time_point now)
   sample_ = s;
   observed_ = now;
   observed = true;
-  pressure_.step(classify(s, true));
-  self_pressure_.step(classify(s, false));
+  pressure_.step(classify(s));
 }
-bool Coordinator::self_build(const Job &job) const
+void Coordinator::finish(Job &job, const char *state, Clock::time_point now)
 {
-  auto agent = agents_.find(job.agent);
-  return agent != agents_.end() && agent->second.project == self_build_project;
+  job.state = state;
+  job.finished = now;
 }
-Json Coordinator::capacity(Clock::time_point now, bool own_build)
+Json Coordinator::capacity(Clock::time_point now) const
 {
   const bool fresh = observed && seconds(now, observed_) <= 3;
   double cpuReserved = 0;
-  double memoryReserved = 0;
   double diskReserved = 0;
   double gpuReserved = 0;
   int active = 0;
-  for (auto &j : jobs_)
+  for (const auto &j : jobs_)
     if (j.state == "running" || j.state == "unresponsive") {
       cpuReserved += j.cpu;
-      memoryReserved += j.memory;
       diskReserved += j.disk;
       gpuReserved += j.gpu;
       ++active;
     }
   const auto total =
       sample_.memory ? static_cast<double>(sample_.memory->total) : 0;
-  const auto used =
-      sample_.memory ? static_cast<double>(sample_.memory->used) : 0;
   // Conservative: unknown attribution means reservations and observed usage
   // both consume budget.
   const auto cores = static_cast<double>(sample_.core_count);
   double cpu = std::min(
-      std::max(0.0, cores * 0.65 - cpuReserved),
-      cores * std::max(0.0, 70 - sample_.cpu_percent.value_or(100)) / 100);
-  double memory = std::max(0.0, total * 0.70 - memoryReserved);
-  if (!own_build)
-    memory =
-        std::min(memory, std::max(0.0, total * 0.80 - used - memoryReserved));
-  const auto &pressure = own_build ? self_pressure_.level : pressure_.level;
+      std::max(0.0, cores * cpu_limit_percent / 100 - cpuReserved),
+      cores *
+          std::max(0.0, cpu_limit_percent - sample_.cpu_percent.value_or(100)) /
+          100);
+  const auto &pressure = pressure_.level;
   double disk =
       sample_.disk && sample_.disk_fresh
           ? std::max(0.0, static_cast<double>(sample_.disk->total -
                                               sample_.disk->used) -
                               10.0 * 1024 * 1024 * 1024 - diskReserved)
           : 0;
-  bool allow = !paused_ && fresh && pressure == "normal" && active == 0;
+  bool allow = !paused_ && fresh && admits(pressure) && active == 0;
   return {
       {"pressure", fresh ? pressure : "unknown"},
       {"sample_age_seconds",
        observed ? Json(seconds(now, observed_)) : Json(nullptr)},
       {"cpu_cores", allow ? cpu : 0},
-      {"memory_bytes", allow ? memory : 0},
+      // Physical memory, for information: RAM requests are not limited.
+      {"memory_bytes", allow ? total : 0},
       {"disk_bytes", allow ? disk : 0},
       {"gpu_slots", allow && sample_.gpu_percent && *sample_.gpu_percent < 50
                         ? std::max(0.0, 1 - gpuReserved)
@@ -137,33 +137,70 @@ Json Coordinator::capacity(Clock::time_point now, bool own_build)
       {"accounting", "conservative; reservations may overlap measured usage"},
       {"retry_after_seconds", 5}};
 }
+std::string_view Coordinator::waiting_reason(const Job &job,
+                                             Clock::time_point now) const
+{
+  if (paused_)
+    return "new jobs are paused";
+  for (const auto &j : jobs_) {
+    if (j.state == "running")
+      return "another job is running";
+    if (j.state == "unresponsive")
+      return "an unresponsive job holds the slot";
+  }
+  const auto current = classify(sample_);
+  if (!observed || seconds(now, observed_) > 3 || current == "unknown")
+    return "system readings unavailable";
+  if (!admits(pressure_.level)) {
+    if (admits(current))
+      return "system is settling";
+    return sample_.memory_pressure == MemoryPressure::critical
+               ? "critical memory pressure"
+               : "high CPU use";
+  }
+  const auto first = std::ranges::find(jobs_, "queued", &Job::state);
+  if (first != jobs_.end() && first->id != job.id)
+    return "earlier jobs go first";
+  const auto c = capacity(now);
+  if (job.cpu > c["cpu_cores"].get<double>())
+    return "not enough free CPU";
+  if (job.disk > c["disk_bytes"].get<double>())
+    return "not enough free disk";
+  if (job.gpu > c["gpu_slots"].get<double>())
+    return "GPU is busy";
+  return "starting soon";
+}
 Json Coordinator::job_json(const Job &j, Clock::time_point now) const
 {
   bool started = j.state != "queued" && j.state != "cancelled";
-  double elapsed = started ? seconds(now, j.started) : 0;
+  double elapsed = started ? seconds(j.finished.value_or(now), j.started) : 0;
   Json remaining =
       j.estimate ? Json(std::max(0.0, *j.estimate - elapsed)) : Json(nullptr);
-  return {
-      {"id", j.id},
-      {"agent_name", agents_.contains(j.agent) ? agents_.at(j.agent).name
-                                               : "Disconnected agent"},
-      {"project", agents_.contains(j.agent) ? agents_.at(j.agent).project : ""},
-      {"title", j.title},
-      {"state", j.state},
-      {"cpu_cores", j.cpu},
-      {"memory_bytes", j.memory},
-      {"disk_bytes", j.disk},
-      {"gpu_slots", j.gpu},
-      {"estimated_duration_seconds",
-       j.estimate ? Json(*j.estimate) : Json(nullptr)},
-      {"remaining_seconds", remaining},
-      {"elapsed_seconds", elapsed},
-      {"overdue", j.estimate && elapsed > *j.estimate},
-      {"lease_seconds_remaining",
-       j.state == "running" ? std::max(0.0, 90 - seconds(now, j.heartbeat))
-                            : 0},
-      {"estimate_source", "application"},
-      {"queue_wait_seconds", nullptr}};
+  Json out = {{"id", j.id},
+              {"agent_name", j.agent_name},
+              {"project", j.project},
+              {"title", j.title},
+              {"state", j.state},
+              {"cpu_cores", j.cpu},
+              {"memory_bytes", j.memory},
+              {"disk_bytes", j.disk},
+              {"gpu_slots", j.gpu},
+              {"estimated_duration_seconds",
+               j.estimate ? Json(*j.estimate) : Json(nullptr)},
+              {"remaining_seconds", remaining},
+              {"elapsed_seconds", elapsed},
+              {"finished_seconds_ago",
+               j.finished ? Json(seconds(now, *j.finished)) : Json(nullptr)},
+              {"overdue", j.estimate && elapsed > *j.estimate},
+              {"lease_seconds_remaining",
+               j.state == "running"
+                   ? std::max(0.0, 90 - seconds(now, j.heartbeat))
+                   : 0},
+              {"estimate_source", "application"},
+              {"queue_wait_seconds", nullptr}};
+  if (j.state == "queued")
+    out["waiting_reason"] = waiting_reason(j, now);
+  return out;
 }
 void Coordinator::reconcile(Clock::time_point now)
 {
@@ -171,7 +208,7 @@ void Coordinator::reconcile(Clock::time_point now)
     if (j.state == "running" && seconds(now, j.heartbeat) > 90)
       j.state = "unresponsive";
     if (j.state == "queued" && seconds(now, j.heartbeat) > 90)
-      j.state = "cancelled";
+      finish(j, "cancelled", now);
   }
   for (auto it = agents_.begin(); it != agents_.end();) {
     bool hasWork = std::ranges::any_of(jobs_, [&](auto &j) {
@@ -187,16 +224,15 @@ void Coordinator::reconcile(Clock::time_point now)
 }
 void Coordinator::admit(Job &target, Clock::time_point now)
 {
-  // FIFO, whole-vector admission, one active job initially. Never release
-  // unresponsive work automatically.
-  auto c = capacity(now, self_build(target));
+  // Queue order (FIFO until the owner moves a job), whole-vector admission, one
+  // active job initially. Never release unresponsive work automatically.
+  auto c = capacity(now);
   for (auto &j : jobs_)
     if (j.state == "queued") {
       if (j.id != target.id)
         break;
       if (c["admission_open"].get<bool>() &&
           j.cpu <= c["cpu_cores"].get<double>() &&
-          j.memory <= c["memory_bytes"].get<double>() &&
           j.disk <= c["disk_bytes"].get<double>() &&
           j.gpu <= c["gpu_slots"].get<double>()) {
         j.state = "running";
@@ -206,12 +242,50 @@ void Coordinator::admit(Job &target, Clock::time_point now)
       break;
     }
 }
-Json Coordinator::snapshot(Clock::time_point now)
+void Coordinator::move(const std::string &id, const std::string &before)
+{
+  auto find = [&](const std::string &wanted) {
+    return std::ranges::find(jobs_, wanted, &Job::id);
+  };
+  auto from = find(id);
+  if (from == jobs_.end() || from->state != "queued")
+    throw std::runtime_error("Only queued jobs can be moved");
+  auto to = jobs_.end();
+  if (!before.empty()) {
+    to = find(before);
+    if (to == jobs_.end())
+      throw std::runtime_error("Unknown job to move ahead of");
+    // It left the queue after the caller last looked, so take the place behind
+    // it. That keeps active jobs ahead of queued ones.
+    if (to->state != "queued")
+      ++to;
+  }
+  if (from < to)
+    std::rotate(from, from + 1, to);
+  else
+    std::rotate(to, from, from + 1);
+}
+Json Coordinator::history(Clock::time_point now) const
+{
+  std::vector<const Job *> finished;
+  for (const auto &j : jobs_)
+    if (j.finished)
+      finished.push_back(&j);
+  std::ranges::stable_sort(finished, std::ranges::greater{},
+                           [](const Job *j) { return *j->finished; });
+  if (finished.size() > history_limit)
+    finished.resize(history_limit);
+  Json out = Json::array();
+  for (const auto *j : finished)
+    out.push_back(job_json(*j, now));
+  return out;
+}
+Json Coordinator::snapshot(Clock::time_point now, bool with_history)
 {
   reconcile(now);
   Json jobs = Json::array();
   for (auto &j : jobs_)
-    if (j.state != "completed" && j.state != "cancelled")
+    if (!j.finished)
       jobs.push_back(job_json(j, now));
   Json system = {
       {"cpu_percent",
@@ -234,10 +308,13 @@ Json Coordinator::snapshot(Clock::time_point now)
     system["disk_percent"] =
         used_percent(sample_.disk->used, sample_.disk->total).value_or(0);
   }
-  return {{"system", system},
-          {"capacity", capacity(now)},
-          {"jobs", jobs},
-          {"registered_agents", agents_.size()}};
+  Json out = {{"system", system},
+              {"capacity", capacity(now)},
+              {"jobs", jobs},
+              {"registered_agents", agents_.size()}};
+  if (with_history)
+    out["history"] = history(now);
+  return out;
 }
 Json Coordinator::call(const std::string &tool, const Json &a,
                        Clock::time_point now)
@@ -249,8 +326,12 @@ Json Coordinator::call(const std::string &tool, const Json &a,
     paused_ = a.at("paused").get<bool>();
     return {{"paused", paused_}};
   }
+  if (tool == "move_job") {
+    move(text(a, "job_id"), a.value("before_job_id", std::string()));
+    return {{"status", "moved"}};
+  }
   if (tool == "get_capacity" || tool == "list_jobs")
-    return snapshot(now);
+    return snapshot(now, a.value("include_history", false));
   if (tool == "register_agent") {
     if (agents_.size() >= 128)
       throw std::runtime_error("Agent limit reached");
@@ -276,9 +357,8 @@ Json Coordinator::call(const std::string &tool, const Json &a,
         return job_json(j, now);
       }
     if (jobs_.size() >= 512) {
-      auto finished = std::ranges::find_if(jobs_, [](auto &j) {
-        return j.state == "completed" || j.state == "cancelled";
-      });
+      auto finished = std::ranges::find_if(
+          jobs_, [](auto &j) { return j.finished.has_value(); });
       if (finished != jobs_.end())
         jobs_.erase(finished);
     }
@@ -288,6 +368,8 @@ Json Coordinator::call(const std::string &tool, const Json &a,
     Job j{};
     j.id = token();
     j.agent = id;
+    j.agent_name = agents_.at(id).name;
+    j.project = agents_.at(id).project;
     j.key = key;
     j.title = text(a, "title");
     j.state = "queued";
@@ -299,10 +381,8 @@ Json Coordinator::call(const std::string &tool, const Json &a,
       throw std::runtime_error("CPU and memory budgets must be positive");
     if (a.contains("estimated_duration_seconds"))
       j.estimate = number(a, "estimated_duration_seconds", 0, 604800);
-    if (observed &&
-        (j.cpu > static_cast<double>(sample_.core_count) * 0.65 ||
-         (sample_.memory &&
-          j.memory > static_cast<double>(sample_.memory->total) * 0.70)))
+    if (observed && j.cpu > static_cast<double>(sample_.core_count) *
+                                cpu_limit_percent / 100)
       throw std::runtime_error(
           "Request exceeds policy maximum; reduce resource demand");
     j.created = now;
@@ -315,7 +395,7 @@ Json Coordinator::call(const std::string &tool, const Json &a,
     for (auto &j : jobs_)
       if (j.agent == id) {
         if (j.state == "queued")
-          j.state = "cancelled";
+          finish(j, "cancelled", now);
         else if (j.state == "running")
           j.state = "unresponsive";
       }
@@ -343,7 +423,7 @@ Json Coordinator::call(const std::string &tool, const Json &a,
           remaining + (it->state == "queued" ? 0 : seconds(now, it->started));
     }
     auto out = job_json(*it, now);
-    out["action"] = capacity(now, self_build(*it))["pressure"] == "normal"
+    out["action"] = admits(capacity(now)["pressure"].get<std::string>())
                         ? "continue"
                         : "yield_when_safe";
     out["retry_after_seconds"] = 5;
@@ -351,9 +431,9 @@ Json Coordinator::call(const std::string &tool, const Json &a,
   }
   if (tool == "release_lease") {
     if (it->state == "queued")
-      it->state = "cancelled";
+      finish(*it, "cancelled", now);
     else if (it->state == "running" || it->state == "unresponsive")
-      it->state = "completed";
+      finish(*it, "completed", now);
     reconcile(now);
     return {{"status", it->state}};
   }

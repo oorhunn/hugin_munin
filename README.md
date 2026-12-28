@@ -31,9 +31,10 @@ the expanded notch to change the update interval, the metrics beside the notch, 
 login, and to set the clipboard's history length, shortcut, saving, automatic paste, and clearing.
 
 The hover panel also lists registered jobs, their states, and app-supplied time estimates,
-with a control to pause new jobs. Settings can install global registration instructions for
-Codex, Claude Code, and OpenCode, and select executable names to monitor across this Mac.
-Matching processes appear separately with PID, CPU, and memory, including already-running work.
+with a control to pause new jobs. Drag a queued job up to run it sooner. Settings can install
+global registration instructions for Codex, Claude Code, and OpenCode, and select executable names
+to monitor across this Mac. Matching processes appear below the jobs with PID, CPU, and memory,
+including already-running work.
 See [global setup and process monitoring](doc/global-monitoring.md).
 
 Bundled `hm-mcp`, `hm-service`, and `hm-run` utilities coordinate agent resource requests through
@@ -75,7 +76,9 @@ After each drive's first scan, scans repeat every 6 hours while the app runs, an
 `~/Library/Application Support/HuginMunin/DiskHistory` for up to 90 days. Nothing scans until you
 ask for the first one, because macOS asks for permission to read folders such as Documents.
 Folders that cannot be read are left out and counted at the bottom of the window. **Allow Access…**
-opens Full Disk Access in System Settings.
+opens Full Disk Access in System Settings. Granting it once replaces the per-folder prompts. If you
+build from source, run `scripts/create_signing_identity.sh` once first, or each rebuild asks again
+(see [development](doc/development.md#keep-permissions-across-rebuilds)).
 
 Sizes are measured as space allocated on disk, and hard links count once. Known limits:
 
