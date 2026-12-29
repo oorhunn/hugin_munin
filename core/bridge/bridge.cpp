@@ -190,6 +190,16 @@ int hm_job_release_stuck(const char *job_id)
     return 0;
   }
 }
+int hm_job_history_clear(void)
+{
+  try {
+    hm::coordinator_request(
+        {{"tool", "clear_job_history"}, {"arguments", hm::Json::object()}});
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
 hm_sampler *hm_sampler_start(hm_sample_callback callback, void *context,
                              double interval_seconds)
 {

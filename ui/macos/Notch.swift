@@ -320,7 +320,8 @@ struct NotchView: View {
                                        setPaused: { monitor.setAdmissionsPaused($0) },
                                        setLimits: { monitor.setLimitsEnabled($0) },
                                        moveJob: { monitor.moveJob($0) },
-                                       releaseJob: { monitor.releaseStuckJob($0) })
+                                       releaseJob: { monitor.releaseStuckJob($0) },
+                                       clearHistory: { monitor.clearJobHistory() })
                             if !state.shelf.urls.isEmpty {
                                 FileShelfView(state: state)
                             }
@@ -395,6 +396,7 @@ private struct NotchPanel: View {
     let setLimits: (Bool) -> Void
     let moveJob: (JobDrag) -> Void
     let releaseJob: (String) -> Void
+    let clearHistory: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -434,7 +436,8 @@ private struct NotchPanel: View {
                     .font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                JobsList(system: system, state: state, moveJob: moveJob, releaseJob: releaseJob)
+                JobsList(system: system, state: state, moveJob: moveJob, releaseJob: releaseJob,
+                         clearHistory: clearHistory)
             }
             HStack {
                 Text("Estimates supplied by apps").font(.caption2).foregroundStyle(.secondary)
@@ -521,6 +524,7 @@ private struct JobsList: View {
     let state: NotchState
     let moveJob: (JobDrag) -> Void
     let releaseJob: (String) -> Void
+    let clearHistory: () -> Void
     private var drag: JobDrag? {
         get { state.jobDrag }
         nonmutating set { state.jobDrag = newValue }
@@ -532,7 +536,7 @@ private struct JobsList: View {
         ScrollView {
             // Not lazy, so scrolling cannot unload the row that owns a drag.
             VStack(spacing: Self.spacing) {
-                if !jobs.isEmpty || !system.finishedJobs.isEmpty {
+                if !jobs.isEmpty {
                     Text("Registered jobs").font(.caption2).foregroundStyle(.secondary)
                 }
                 ForEach(Array(jobs.enumerated()), id: \.element.id) { index, job in
@@ -542,6 +546,16 @@ private struct JobsList: View {
                         .animation(drag?.source == index ? nil : .easeOut(duration: 0.15), value: drag?.target)
                         .zIndex(drag?.source == index ? 1 : 0)
                         .gesture(reorder(job), including: movable ? .all : .subviews)
+                }
+                if !system.finishedJobs.isEmpty {
+                    ZStack(alignment: .trailing) {
+                        Text("Finished jobs").font(.caption2).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                        Button("Clear", action: clearHistory)
+                            .buttonStyle(.notch)
+                            .help("Removes finished jobs from this list. Running and queued jobs stay.")
+                            .accessibilityLabel("Clear finished jobs")
+                    }
                 }
                 ForEach(system.finishedJobs) { JobRow(job: $0).opacity(0.4) }
                 if !system.processes.isEmpty {
