@@ -4,6 +4,7 @@
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-29 | Clearing the job history hides finished jobs instead of deleting them, and the call is left out of the MCP tool list. | The user asked for a clear button. The records also recognize an owner's repeated request, so deleting them could run the same job twice. |
 | 2026-12-28 | One notch button turns all queue limits off, including one job at a time and queue order. Pausing still applies, and the setting is not saved, so a restarted service has limits again. | The user asked for a button to enable and disable the limits. Forgetting it off after a restart could overload the Mac, so off never outlives the service. |
 | 2026-12-28 | Swap is shown in GB, with no percentage, meter, or level colour. It sits after memory, and is off beside the collapsed notch by default. | The user asked for GB. macOS adds swap files on demand, so a percentage of the allocated total can stay high, or fall while swap use grows. |
 | 2026-12-28 | An unresponsive job's slot is freed automatically only when the process group reported by `hm-run` no longer exists. Otherwise it stays held until its owner or the user releases it. | A killed runner blocked every later job, but freeing the slot on a missed heartbeat alone could start new work beside a process that is still running. |

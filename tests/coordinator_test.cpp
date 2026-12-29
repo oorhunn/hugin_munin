@@ -215,6 +215,42 @@ void history(hm::Coordinator::Clock::time_point t)
   require(c.snapshot(t + 1000s, true)["history"].size() == 20,
           "History is limited to the most recent jobs");
 }
+// Clearing hides finished jobs but keeps what their owners rely on.
+void clear_history(hm::Coordinator::Clock::time_point t)
+{
+  hm::Coordinator c;
+  auto agent =
+      c.call("register_agent", {{"name", "Agent"}, {"project", "tests"}},
+             t)["agent_token"];
+  hm::Json req = {{"agent_token", agent},
+                  {"request_key", "done"},
+                  {"title", "Done"},
+                  {"cpu_cores", 1},
+                  {"memory_bytes", 1ULL << 30U}};
+  auto done = c.call("request_lease", req, t);
+  const hm::Json release = {{"agent_token", agent}, {"job_id", done["id"]}};
+  c.call("release_lease", release, t);
+  req["request_key"] = "active";
+  auto active = c.call("request_lease", req, t);
+  require(c.snapshot(t, true)["history"].size() == 1, "One job has finished");
+  c.call("clear_job_history", hm::Json::object(), t);
+  auto snap = c.snapshot(t, true);
+  require(snap["history"].empty(), "Clearing empties the history");
+  require(snap["jobs"].size() == 1 && snap["jobs"][0]["id"] == active["id"],
+          "Clearing keeps active jobs");
+  req["request_key"] = "done";
+  require(c.call("request_lease", req, t)["id"] == done["id"],
+          "A repeated request still finds its cleared job");
+  c.call("release_lease", release, t);
+  require(c.snapshot(t, true)["history"].empty(),
+          "A late release does not bring a cleared job back");
+  c.call("release_lease", {{"agent_token", agent}, {"job_id", active["id"]}},
+         t);
+  snap = c.snapshot(t, true);
+  require(snap["history"].size() == 1 &&
+              snap["history"][0]["id"] == active["id"],
+          "Jobs that finish later are listed again");
+}
 // Moving a queued job changes which one is admitted next.
 void reorder(hm::Coordinator::Clock::time_point t)
 {
@@ -521,6 +557,7 @@ int main()
   limits(t);
   waiting(t);
   history(t);
+  clear_history(t);
   reorder(t);
   stuck(t);
   swap_sizes(t);

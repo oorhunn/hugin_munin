@@ -297,11 +297,17 @@ void Coordinator::release_stuck(const std::string &id, Clock::time_point now)
     throw std::runtime_error("Only unresponsive jobs can be released");
   finish(*job, "abandoned", now);
 }
+void Coordinator::clear_history()
+{
+  for (auto &j : jobs_)
+    if (j.finished)
+      j.cleared = true;
+}
 Json Coordinator::history(Clock::time_point now) const
 {
   std::vector<const Job *> finished;
   for (const auto &j : jobs_)
-    if (j.finished)
+    if (j.finished && !j.cleared)
       finished.push_back(&j);
   std::ranges::stable_sort(finished, std::ranges::greater{},
                            [](const Job *j) { return *j->finished; });
@@ -371,6 +377,10 @@ Json Coordinator::call(const std::string &tool, const Json &a,
   if (tool == "release_stuck_job") {
     release_stuck(text(a, "job_id"), now);
     return {{"status", "abandoned"}};
+  }
+  if (tool == "clear_job_history") {
+    clear_history();
+    return {{"status", "cleared"}};
   }
   if (tool == "get_capacity" || tool == "list_jobs")
     return snapshot(now, a.value("include_history", false));

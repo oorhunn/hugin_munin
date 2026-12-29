@@ -67,6 +67,9 @@ int hm_job_move(const char *job_id, const char *before_job_id);
 // Frees the slot of an unresponsive job. It stops no process. Blocks and
 // returns like hm_admissions_set_paused.
 int hm_job_release_stuck(const char *job_id);
+// Empties the list of finished jobs. Active jobs are untouched. Blocks and
+// returns like hm_admissions_set_paused.
+int hm_job_history_clear(void);
 
 // Global agent instructions and process filters. Each result is malloc-owned
 // JSON (including errors); release with hm_monitoring_free. NULL means
