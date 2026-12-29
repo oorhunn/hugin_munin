@@ -46,6 +46,9 @@ private:
     std::optional<std::int64_t> process_group;
     // Set once the job is completed, cancelled, or abandoned.
     std::optional<Clock::time_point> finished;
+    // Hidden from history by the user. The record stays, so that a repeated
+    // request or late release from its owner is still recognized.
+    bool cleared = false;
   };
   GroupAlive group_alive_;
   std::map<std::string, Agent> agents_;
@@ -78,6 +81,8 @@ private:
   void move(const std::string &id, const std::string &before);
   // Frees the slot of an unresponsive job at the user's request.
   void release_stuck(const std::string &id, Clock::time_point now);
+  // Hides every finished job from history. Active jobs are untouched.
+  void clear_history();
   void reconcile(Clock::time_point now);
 };
 // One newline-delimited JSON call over private local IPC. Throws on unavailable

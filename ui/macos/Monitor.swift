@@ -203,6 +203,12 @@ final class Monitor {
         Task.detached { _ = hm_job_release_stuck(id) }
     }
 
+    /// Empties the list at once. If clearing failed, the next sample brings the jobs back.
+    func clearJobHistory() {
+        state.finishedJobs = []
+        Task.detached { _ = hm_job_history_clear() }
+    }
+
     func setInterval(_ interval: Double) {
         hm_sampler_set_interval(sampler, interval)
     }

@@ -149,6 +149,11 @@ The list holds the last 20, kept in the service's memory, so quitting the app ke
 restarting the service clears them. “Completed” means that the lease was released: the service is
 not told a command's exit status, so a failed build also shows as completed.
 
+Clear, beside the Finished jobs heading, empties that list. Running and queued jobs stay, and jobs
+that finish later are listed again. The service only hides the records, so a repeated request or late
+release from a job's owner still works. The app sends `clear_job_history`, which is not in the MCP
+tool list. With a service too old to support it, the jobs come back at the next sample.
+
 Processes selected in Settings appear below all of these, without a border.
 
 The jobs are not a system process list: commands started directly in a shell do not appear

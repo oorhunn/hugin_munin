@@ -2,6 +2,14 @@
 
 What has been accomplished, newest first.
 
+## 2026-12-29
+
+- Added a Clear button to the notch, beside a new Finished jobs heading. It empties the list of
+  finished jobs and leaves running and queued ones alone. The service hides the records instead of
+  deleting them, so repeated requests and late releases still work. All 13 CTest suites and the smoke
+  test passed. It needs an hm-service started from this build; with an older one the jobs come back at
+  the next sample. The list was checked in an offscreen render. Unverified: clicking it on a real notch.
+
 ## 2026-12-28
 
 - Added a Disable limits button to the notch. While limits are off, every queued job starts when its
