@@ -119,6 +119,18 @@ Json Coordinator::capacity(Clock::time_point now) const
                               10.0 * 1024 * 1024 * 1024 - diskReserved)
           : 0;
   bool allow = !paused_ && fresh && admits(pressure) && active == 0;
+  double gpu = sample_.gpu_percent && *sample_.gpu_percent < 50
+                   ? std::max(0.0, 1 - gpuReserved)
+                   : 0;
+  if (!limits_) {
+    // Whole-machine sizes, so that agents reading capacity do not hold back.
+    allow = !paused_;
+    cpu = cores;
+    disk = sample_.disk
+               ? static_cast<double>(sample_.disk->total - sample_.disk->used)
+               : 0;
+    gpu = 1;
+  }
   return {
       {"pressure", fresh ? pressure : "unknown"},
       {"sample_age_seconds",
@@ -127,13 +139,12 @@ Json Coordinator::capacity(Clock::time_point now) const
       // Physical memory, for information: RAM requests are not limited.
       {"memory_bytes", allow ? total : 0},
       {"disk_bytes", allow ? disk : 0},
-      {"gpu_slots", allow && sample_.gpu_percent && *sample_.gpu_percent < 50
-                        ? std::max(0.0, 1 - gpuReserved)
-                        : 0},
+      {"gpu_slots", allow ? gpu : 0},
       {"paused", paused_},
+      {"limits_enabled", limits_},
       {"admission_open", allow},
       {"enforcement", "advisory"},
-      {"max_active_jobs", 1},
+      {"max_active_jobs", limits_ ? Json(1) : Json(nullptr)},
       {"accounting", "conservative; reservations may overlap measured usage"},
       {"retry_after_seconds", 5}};
 }
@@ -142,6 +153,8 @@ std::string_view Coordinator::waiting_reason(const Job &job,
 {
   if (paused_)
     return "new jobs are paused";
+  if (!limits_)
+    return "starting soon";
   for (const auto &j : jobs_) {
     if (j.state == "running")
       return "another job is running";
@@ -209,6 +222,10 @@ void Coordinator::reconcile(Clock::time_point now)
       j.state = "unresponsive";
     if (j.state == "queued" && seconds(now, j.heartbeat) > 90)
       finish(j, "cancelled", now);
+    // The owner died without releasing, and its work has ended too.
+    if (j.state == "unresponsive" && j.process_group && group_alive_ &&
+        !group_alive_(*j.process_group))
+      finish(j, "abandoned", now);
   }
   for (auto it = agents_.begin(); it != agents_.end();) {
     bool hasWork = std::ranges::any_of(jobs_, [&](auto &j) {
@@ -225,7 +242,18 @@ void Coordinator::reconcile(Clock::time_point now)
 void Coordinator::admit(Job &target, Clock::time_point now)
 {
   // Queue order (FIFO until the owner moves a job), whole-vector admission, one
-  // active job initially. Never release unresponsive work automatically.
+  // active job initially. Unresponsive work keeps its slot until reconcile or
+  // the user frees it. Without limits, neither order nor capacity matters.
+  auto start = [now](Job &j) {
+    j.state = "running";
+    j.started = now;
+    j.heartbeat = now;
+  };
+  if (!limits_) {
+    if (!paused_ && target.state == "queued")
+      start(target);
+    return;
+  }
   auto c = capacity(now);
   for (auto &j : jobs_)
     if (j.state == "queued") {
@@ -234,11 +262,8 @@ void Coordinator::admit(Job &target, Clock::time_point now)
       if (c["admission_open"].get<bool>() &&
           j.cpu <= c["cpu_cores"].get<double>() &&
           j.disk <= c["disk_bytes"].get<double>() &&
-          j.gpu <= c["gpu_slots"].get<double>()) {
-        j.state = "running";
-        j.started = now;
-        j.heartbeat = now;
-      }
+          j.gpu <= c["gpu_slots"].get<double>())
+        start(j);
       break;
     }
 }
@@ -264,6 +289,13 @@ void Coordinator::move(const std::string &id, const std::string &before)
     std::rotate(from, from + 1, to);
   else
     std::rotate(to, from, from + 1);
+}
+void Coordinator::release_stuck(const std::string &id, Clock::time_point now)
+{
+  auto job = std::ranges::find(jobs_, id, &Job::id);
+  if (job == jobs_.end() || job->state != "unresponsive")
+    throw std::runtime_error("Only unresponsive jobs can be released");
+  finish(*job, "abandoned", now);
 }
 Json Coordinator::history(Clock::time_point now) const
 {
@@ -328,9 +360,17 @@ Json Coordinator::call(const std::string &tool, const Json &a,
     paused_ = a.at("paused").get<bool>();
     return {{"paused", paused_}};
   }
+  if (tool == "set_limits_enabled") {
+    limits_ = a.at("enabled").get<bool>();
+    return {{"limits_enabled", limits_}};
+  }
   if (tool == "move_job") {
     move(text(a, "job_id"), a.value("before_job_id", std::string()));
     return {{"status", "moved"}};
+  }
+  if (tool == "release_stuck_job") {
+    release_stuck(text(a, "job_id"), now);
+    return {{"status", "abandoned"}};
   }
   if (tool == "get_capacity" || tool == "list_jobs")
     return snapshot(now, a.value("include_history", false));
@@ -419,6 +459,13 @@ Json Coordinator::call(const std::string &tool, const Json &a,
     admit(*it, now);
     if (tool == "heartbeat" && it->state == "unresponsive")
       it->state = "running";
+    if (a.contains("process_group")) {
+      auto group = a["process_group"].get<std::int64_t>();
+      // 0 and 1 mean "my own group" and "everything" to kill().
+      if (group <= 1)
+        throw std::runtime_error("Invalid process_group");
+      it->process_group = group;
+    }
     if (a.contains("remaining_seconds")) {
       double remaining = number(a, "remaining_seconds", 0, 604800);
       it->estimate =

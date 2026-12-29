@@ -80,7 +80,12 @@ private struct ProcessSnapshot: Decodable {
 }
 
 private struct CoordinationSnapshot: Decodable {
-    struct Capacity: Decodable { let pressure: String; let paused: Bool? }
+    struct Capacity: Decodable {
+        let pressure: String
+        let paused: Bool?
+        let limits_enabled: Bool?
+    }
+
     let jobs: [RegisteredJob]
     let history: [RegisteredJob]?
     let capacity: Capacity?
@@ -103,12 +108,14 @@ struct SystemState: Sendable {
     var swapUsed: UInt64?
     var swapTotal: UInt64 = 0
     var jobs: [RegisteredJob] = []
-    /// Completed and cancelled jobs, newest first.
+    /// Completed, cancelled, and abandoned jobs, newest first.
     var finishedJobs: [RegisteredJob] = []
     var processes: [ObservedProcess] = []
     var processError: String?
     var pressure = "Connecting"
     var admissionsPaused = false
+    /// Nil until known, and with a service too old to turn its limits off.
+    var limitsEnabled: Bool?
     var registeredAgents = 0
     var coreCount = 0
     var gpuCoreCount = 0
@@ -121,6 +128,7 @@ struct SystemState: Sendable {
            let data = String(cString: json).data(using: .utf8),
            let snapshot = try? JSONDecoder().decode(CoordinationSnapshot.self, from: data) {
             admissionsPaused = snapshot.capacity?.paused ?? false
+            limitsEnabled = snapshot.capacity?.limits_enabled
             jobs = snapshot.jobs
             finishedJobs = snapshot.history ?? []
             pressure = snapshot.error ?? snapshot.capacity?.pressure ?? "unknown"
@@ -175,6 +183,11 @@ final class Monitor {
         Task.detached { _ = hm_admissions_set_paused(paused ? 1 : 0) }
     }
 
+    /// The next sample shows the result.
+    func setLimitsEnabled(_ enabled: Bool) {
+        Task.detached { _ = hm_limits_set_enabled(enabled ? 1 : 0) }
+    }
+
     /// Shows the new order at once. The next sample replaces it with the service's order, which is
     /// the old one if the move failed.
     func moveJob(_ drag: JobDrag) {
@@ -183,6 +196,11 @@ final class Monitor {
         let next = drag.nextID
         state.jobs = drag.reordered
         Task.detached { _ = hm_job_move(id, next) }
+    }
+
+    /// The next sample shows the result.
+    func releaseStuckJob(_ id: String) {
+        Task.detached { _ = hm_job_release_stuck(id) }
     }
 
     func setInterval(_ interval: Double) {

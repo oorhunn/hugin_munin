@@ -57,9 +57,16 @@ void hm_sampler_stop(hm_sampler *sampler);
 // May block on local IPC. Call off the main thread. Returns 1 on success, 0 on
 // failure.
 int hm_admissions_set_paused(int paused);
+// Turns the queue's limits on or off: one job at a time, CPU, memory pressure,
+// free disk, and GPU. Pausing still applies. Blocks and returns like
+// hm_admissions_set_paused.
+int hm_limits_set_enabled(int enabled);
 // Moves a queued job ahead of `before_job_id`, or to the end of the queue when
 // that is NULL. Blocks and returns like hm_admissions_set_paused.
 int hm_job_move(const char *job_id, const char *before_job_id);
+// Frees the slot of an unresponsive job. It stops no process. Blocks and
+// returns like hm_admissions_set_paused.
+int hm_job_release_stuck(const char *job_id);
 
 // Global agent instructions and process filters. Each result is malloc-owned
 // JSON (including errors); release with hm_monitoring_free. NULL means

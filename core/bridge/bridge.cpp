@@ -153,6 +153,16 @@ int hm_admissions_set_paused(int paused)
     return 0;
   }
 }
+int hm_limits_set_enabled(int enabled)
+{
+  try {
+    hm::coordinator_request({{"tool", "set_limits_enabled"},
+                             {"arguments", {{"enabled", enabled != 0}}}});
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
 int hm_job_move(const char *job_id, const char *before_job_id)
 {
   if (!job_id)
@@ -163,6 +173,18 @@ int hm_job_move(const char *job_id, const char *before_job_id)
          {"arguments",
           {{"job_id", job_id},
            {"before_job_id", before_job_id ? before_job_id : ""}}}});
+    return 1;
+  } catch (...) {
+    return 0;
+  }
+}
+int hm_job_release_stuck(const char *job_id)
+{
+  if (!job_id)
+    return 0;
+  try {
+    hm::coordinator_request(
+        {{"tool", "release_stuck_job"}, {"arguments", {{"job_id", job_id}}}});
     return 1;
   } catch (...) {
     return 0;
