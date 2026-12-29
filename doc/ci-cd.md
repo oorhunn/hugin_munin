@@ -10,12 +10,11 @@ demand.
 | Job | Runner | What it does |
 | --- | --- | --- |
 | Format | `ubuntu-24.04` | Checks C++ and Objective-C++ with clang-format 23.1.4 |
-| Swift format and lint | `macos-26` | Checks tracked Swift files with pinned SwiftFormat and SwiftLint |
-| Lint | `macos-26` | Checks C++ with clang-tidy 23.1.4, and fails on any warning |
-| Build and test | `macos-26` | Builds the app and tests in Debug and Release, runs the tests, checks minimum-OS metadata, and launches the app |
+| Lint | `macos-26` | Checks tracked Swift files with pinned SwiftFormat and SwiftLint, then C++ with clang-tidy 23.1.4, and fails on any warning |
+| Build and test | `macos-26` | Builds the app and tests in Release and then Debug on the same runner, runs the tests, checks minimum-OS metadata, and launches the app |
 | Run the Release build on macOS 15 | `macos-15` | Unpacks the Release build from the job above, without rebuilding it, then runs its tests, metadata check, and launch check with `scripts/downlevel_check.sh` |
 | Core and bridge coverage | `macos-26` | Runs instrumented C++/Objective-C++ tests, posts a summary and uploads HTML/JSON coverage |
-| Sanitizers | `macos-26` | Runs the tests under ASan with UBSan, and under TSan |
+| Sanitizers | `macos-26` | Runs the tests under ASan with UBSan, then under TSan on the same runner |
 
 To reproduce a failure, run the same commands from [Development](development.md).
 
@@ -27,6 +26,9 @@ Runner of type hosted even after multiple attempts” and a macOS arm64 capacity
 only the failed/cancelled jobs with `gh run rerun RUN_ID --failed`. If the branch also conflicts
 with `main`, resolve that first and push the merged branch so CI validates the resulting source.
 A queued or cancelled check is not a passing validation result.
+
+Each macOS job needs its own runner, so one more job is one more chance to hit this. Add a short
+check as a step in an existing job rather than as a new job or matrix entry.
 
 ### What CI cannot show
 

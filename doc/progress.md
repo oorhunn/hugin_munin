@@ -18,6 +18,11 @@ What has been accomplished, newest first.
   was checked in an offscreen render. It needs an hm-service started from this build; the button is
   hidden with an older one. Unverified: clicking it on a real notch.
 
+- CI asks for five macOS runners per run instead of eight. All four CI runs of the day failed because
+  GitHub never supplied a runner for some jobs. The two sanitizer builds now share a runner, and so
+  do the Swift and clang-tidy checks, and the Debug and Release builds. No check was removed. This
+  makes a shortage less likely to fail a run, but cannot rule it out.
+
 - Swap now appears in the notch, in GB. The core already read it, but never passed it to the UI.
   The expanded System slide shows the amount in use and the amount macOS has allocated, and Swap can
   be turned on beside the collapsed notch in Settings. The collector reads the same `vm.swapusage`
